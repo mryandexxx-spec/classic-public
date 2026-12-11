@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {BUILD,CACHE,ASSETS,BASIC,ASYNC,wasmBasic,wasmAsync,boundedMemory,status,networkProbe} from '../docs/lab/core.mjs';
+import {BUILD,CACHE,ASSETS,BASIC,ASYNC,wasmBasic,wasmAsync,boundedMemory,status,networkProbe,withDeadline,inspectServiceWorker} from '../docs/lab/core.mjs';
 const file=p=>readFileSync(new URL('../docs/lab/'+p,import.meta.url),'utf8');
 test('synthetic wasm executes and async module imports correctly',async()=>{assert.equal(await wasmBasic(),42);const {instance}=await WebAssembly.instantiate(ASYNC,{env:{f:()=>42}});assert.equal(instance.exports.run(),42);const asyncResult=await wasmAsync();assert.ok(asyncResult===null||asyncResult===42);assert.equal(WebAssembly.validate(BASIC),true)});
 test('bounded 16 MiB memory grows and touches each page',()=>assert.equal(boundedMemory(),16777216));
@@ -25,4 +25,30 @@ test('network probe distinguishes HTTP errors from failed transport and timeout'
   assert.equal(fail.state,'unreachable');assert.equal(fail.status,'INFO');
   const timeout=await networkProbe(base,async(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true})),10,'timeout');
   assert.equal(timeout.state,'timeout');
+});
+
+test('network probe completes even when fetch ignores abort',async()=>{
+  const result=await networkProbe('https://example.test/lab/',()=>new Promise(()=>{}),10,'stuck');
+  assert.equal(result.state,'timeout');
+});
+test('controlled offline worker uses local version/cache and does not register or update',async()=>{
+  const controller={};let registers=0,updates=0;
+  const result=await inspectServiceWorker({
+    sw:{controller,register(){registers++;return new Promise(()=>{})},getRegistration(){updates++;return new Promise(()=>{})}},
+    networkState:'timeout',readVersion:async(c)=>{assert.equal(c,controller);return BUILD},hasShell:async()=>true,installMs:10,localMs:30
+  });
+  assert.equal(result.status,'PASS');assert.equal(registers,0);assert.equal(updates,0);
+});
+test('controlled online check remains local even if update stalls',async()=>{
+  const result=await inspectServiceWorker({sw:{controller:{},getRegistration:()=>Promise.resolve({update:()=>Promise.resolve()})},networkState:'reached',readVersion:async()=>BUILD,hasShell:async()=>true,localMs:30});
+  assert.equal(result.status,'PASS');
+});
+test('uncontrolled or stale worker cannot report PASS; hung registration and local reads are bounded',async()=>{
+  const cfg={networkState:'unreachable',readVersion:async()=>BUILD,hasShell:async()=>true,installMs:10,localMs:10};
+  assert.equal((await inspectServiceWorker({...cfg,sw:{controller:null}})).status,'FAIL');
+  assert.equal((await inspectServiceWorker({...cfg,sw:{controller:{}},readVersion:async()=> 'old'})).status,'FAIL');
+  assert.equal((await inspectServiceWorker({...cfg,sw:{controller:{}},hasShell:async()=>false})).status,'FAIL');
+  await assert.rejects(inspectServiceWorker({...cfg,sw:{controller:null,register:()=>new Promise(()=>{})},networkState:'reached'}),/SW registration timeout/);
+  await assert.rejects(inspectServiceWorker({...cfg,sw:{controller:{}},hasShell:()=>new Promise(()=>{})}),/SW local verification timeout/);
+  await assert.rejects(withDeadline(()=>new Promise(()=>{}),10,'probe'),/probe timeout/);
 });

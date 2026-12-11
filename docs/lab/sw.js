@@ -1,5 +1,5 @@
 // Same-origin synthetic assets only; no external caching or forced activation.
-const BUILD='L4.1-r2', CACHE='classic-device-lab-'+BUILD;
+const BUILD='L4.1-r3', CACHE='classic-device-lab-'+BUILD;
 const paths=['./index.html','./style.css','./app.mjs','./core.mjs','./worker.mjs','./manifest.webmanifest','./icon.svg'];
 const urls=paths.map(p=>new URL(p,self.registration.scope).href), shell=urls[0];
 self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.addAll(urls.map(url=>new Request(url,{cache:'reload'})))})()));

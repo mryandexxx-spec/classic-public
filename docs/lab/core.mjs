@@ -1,4 +1,4 @@
-export const BUILD = 'L4.1-r2';
+export const BUILD = 'L4.1-r3';
 export const CACHE = 'classic-device-lab-' + BUILD;
 export const ASSETS = ['./index.html','./style.css','./app.mjs','./core.mjs','./worker.mjs','./manifest.webmanifest','./icon.svg'];
 // Original hand-encoded modules: () -> 42 and import env.f () -> i32.
@@ -19,15 +19,48 @@ export async function networkProbe(base,fetcher=globalThis.fetch,timeoutMs=5000,
   url.searchParams.set('network_probe',nonce);
   const controller=new AbortController();
   const checkedAt=new Date().toISOString();
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
-    const response=await fetcher(url.href,{cache:'no-store',redirect:'error',signal:controller.signal});
+    const response=await withDeadline(()=>fetcher(url.href,{cache:'no-store',redirect:'error',signal:controller.signal}),timeoutMs,'Network');
     // Any actual HTTP response is evidence that the endpoint was reachable.
     const httpStatus=response.status;
     if(response.body)void response.body.cancel().catch(()=>{});
     return {status:'INFO',state:'reached',httpStatus,checkedAt,detail:'Server responded HTTP '+httpStatus+' (uncached request)'};
   }catch(error){
-    const state=controller.signal.aborted?'timeout':'unreachable';
+    const state=error?.name==='TimeoutError'?'timeout':'unreachable';
     return {status:'INFO',state,checkedAt,detail:state==='timeout'?'Server request timed out; confirm radios are off':'Server request failed; confirm radios are off ('+(error?.name||'error')+')'};
-  }finally{clearTimeout(timer)}
+  }finally{controller.abort()}
+}
+
+/** A deadline also settles when a platform promise ignores abort. */
+export async function withDeadline(operation,timeoutMs,label='probe'){
+  let timer;
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{const e=Error(label+' timeout');e.name='TimeoutError';reject(e)},timeoutMs)});
+  try{return await Promise.race([Promise.resolve().then(operation),deadline])}finally{clearTimeout(timer)}
+}
+/** Inspect an already controlled document locally; never await a network update.
+ * An uncontrolled first installation may need network and has a finite deadline.
+ */
+export async function inspectServiceWorker({sw,networkState,readVersion,hasShell,installMs=10000,localMs=5000}){
+  if(!sw)return {status:'UNAVAILABLE',detail:'Service Worker unavailable'};
+  let controller=sw.controller;
+  if(!controller){
+    if(networkState!=='reached')return {status:'FAIL',detail:'No active controller; server not reached'};
+    try{await withDeadline(()=>sw.register('./sw.js'),installMs,'SW registration')}
+    catch(e){if(!sw.controller)throw e}
+    const until=Date.now()+installMs;
+    while(!sw.controller&&Date.now()<until)await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,until-Date.now()))));
+    controller=sw.controller;
+    if(!controller)return {status:'PENDING',detail:'Not controlled; reopen and rerun'};
+  }
+  const result=await withDeadline(async()=>{
+    const version=await readVersion(controller);
+    const cached=await hasShell();
+    return status(version===BUILD&&cached,'worker='+version+'; cached shell='+cached+'; local controller verified');
+  },localMs,'SW local verification');
+  // A future update is optional for the current launch and only requested online.
+  if(networkState==='reached')void withDeadline(async()=>{
+    const reg=await sw.getRegistration();
+    if(reg)await reg.update();
+  },5000,'SW update').catch(()=>{});
+  return result;
 }
