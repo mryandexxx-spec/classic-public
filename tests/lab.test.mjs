@@ -40,8 +40,12 @@ test('controlled offline worker uses local version/cache and does not register o
   assert.equal(result.status,'PASS');assert.equal(registers,0);assert.equal(updates,0);
 });
 test('controlled online check remains local even if update stalls',async()=>{
-  const result=await inspectServiceWorker({sw:{controller:{},getRegistration:()=>Promise.resolve({update:()=>Promise.resolve()})},networkState:'reached',readVersion:async()=>BUILD,hasShell:async()=>true,localMs:30});
-  assert.equal(result.status,'PASS');
+  let release,updateCalled=false;
+  const pending=new Promise(resolve=>{release=resolve});
+  try{
+    const result=await withDeadline(()=>inspectServiceWorker({sw:{controller:{},getRegistration:async()=>({update:()=>{updateCalled=true;return pending}})},networkState:'reached',readVersion:async()=>BUILD,hasShell:async()=>true,localMs:30}),500,'local result must not await update');
+    assert.equal(result.status,'PASS');assert.equal(updateCalled,true);
+  }finally{release()}
 });
 test('uncontrolled or stale worker cannot report PASS; hung registration and local reads are bounded',async()=>{
   const cfg={networkState:'unreachable',readVersion:async()=>BUILD,hasShell:async()=>true,installMs:10,localMs:10};
