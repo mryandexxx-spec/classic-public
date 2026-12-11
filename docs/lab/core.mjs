@@ -1,4 +1,4 @@
-export const BUILD = 'L4.1-r1';
+export const BUILD = 'L4.1-r2';
 export const CACHE = 'classic-device-lab-' + BUILD;
 export const ASSETS = ['./index.html','./style.css','./app.mjs','./core.mjs','./worker.mjs','./manifest.webmanifest','./icon.svg'];
 // Original hand-encoded modules: () -> 42 and import env.f () -> i32.
@@ -10,3 +10,24 @@ export function boundedMemory(){const memory=new WebAssembly.Memory({initial:1,m
 export function workerCall(worker,data,ms=5000){return new Promise((resolve,reject)=>{const timer=setTimeout(()=>done(Error('worker timeout')),ms);function done(error,value){clearTimeout(timer);worker.removeEventListener('message',onMessage);worker.removeEventListener('error',onError);error?reject(error):resolve(value)}function onMessage(e){done(null,e.data)}function onError(e){done(Error(e.message||'worker error'))}worker.addEventListener('message',onMessage);worker.addEventListener('error',onError);try{worker.postMessage(data)}catch(e){done(e)}})}
 export function status(ok,detail){return {status:ok?'PASS':'FAIL',detail:String(detail)}}
 export function storageRoundTrip(idb=globalThis.indexedDB){return new Promise((resolve,reject)=>{if(!idb)return reject(Error('IndexedDB unavailable'));let db, finished=false;const timer=setTimeout(()=>finish(Error('IDB timeout')),5000);function finish(error,value){if(finished)return;finished=true;clearTimeout(timer);db?.close();error?reject(error):resolve(value)}const request=idb.open('classic-device-lab',1);request.onupgradeneeded=()=>request.result.createObjectStore('probe');request.onerror=()=>finish(request.error);request.onblocked=()=>finish(Error('IDB blocked'));request.onsuccess=()=>{db=request.result;if(finished){db.close();return}const tx=db.transaction('probe','readwrite'), store=tx.objectStore('probe');let existed=false,valid=false;const read=store.get('sentinel');read.onsuccess=()=>{existed=read.result!==undefined;if(existed&&read.result!=='classic-lab-v1'){tx.abort();return}if(!existed)store.put('classic-lab-v1','sentinel');const verify=store.get('sentinel');verify.onsuccess=()=>{valid=verify.result==='classic-lab-v1'}};tx.oncomplete=()=>finish(valid?null:Error('IDB verification failed'),{existed});tx.onabort=tx.onerror=()=>finish(tx.error||Error('IDB transaction aborted'))}})}
+
+/** A same-origin network request intentionally outside the SW's cached routes.
+ * A rejection is evidence of server unreachability, not proof of airplane mode.
+ */
+export async function networkProbe(base,fetcher=globalThis.fetch,timeoutMs=5000,nonce=globalThis.crypto?.randomUUID?.()||String(Date.now())+'-'+Math.random()){
+  const url=new URL('./sw.js',base);
+  url.searchParams.set('network_probe',nonce);
+  const controller=new AbortController();
+  const checkedAt=new Date().toISOString();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const response=await fetcher(url.href,{cache:'no-store',redirect:'error',signal:controller.signal});
+    // Any actual HTTP response is evidence that the endpoint was reachable.
+    const httpStatus=response.status;
+    if(response.body)void response.body.cancel().catch(()=>{});
+    return {status:'INFO',state:'reached',httpStatus,checkedAt,detail:'Server responded HTTP '+httpStatus+' (uncached request)'};
+  }catch(error){
+    const state=controller.signal.aborted?'timeout':'unreachable';
+    return {status:'INFO',state,checkedAt,detail:state==='timeout'?'Server request timed out; confirm radios are off':'Server request failed; confirm radios are off ('+(error?.name||'error')+')'};
+  }finally{clearTimeout(timer)}
+}
