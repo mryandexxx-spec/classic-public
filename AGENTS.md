@@ -1,0 +1,5 @@
+# Public engineering rules
+
+Phone-first Safari/PWA; no mandatory server or paid infrastructure. Scope of this repository is public-safe engineering only. Do not copy private research, internal instructions, credentials, personal data or third-party assets without exact version-specific rights and approval. Free download is not permission to redistribute; source-code license does not cover original game assets automatically. Check notices, source obligations, modifications, trademarks, music and dependencies before adding packages. No game packages are admitted at bootstrap.
+
+Work in isolated branches and coherent PRs; read actual code and test contract, verify head/base/tested tree and actual required checks before guarded merge. Keep tests causal and scoped; no full regression or heavy unrelated builds by default. Do not weaken tests or activate a selective router without independent review. Device acceptance is separate from simulated browser tests. Document public-safe changes here; internal project decisions elsewhere. No root game scroll; separate games, installs and saves, offline/recovery tested before release.
