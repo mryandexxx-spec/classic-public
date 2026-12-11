@@ -30,3 +30,18 @@ jobs:
           google-chrome --version
           node -e "if (typeof WebSocket !== 'function') process.exit(1)"
           timeout 110s node scripts/browser-smoke.mjs
+
+  t01:
+    name: T01A pinned engine build and synthetic browser integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Exact source and no-data WASM build
+        run: bash experiments/t01/build.sh "$RUNNER_TEMP/t01"
+      - name: Real engine browser smoke
+        run: |
+          google-chrome --version
+          timeout 75s node experiments/t01/smoke.mjs "$RUNNER_TEMP/t01/site"

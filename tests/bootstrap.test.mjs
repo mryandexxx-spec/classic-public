@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { checkBootstrap } from '../scripts/check-bootstrap.mjs';
 
-const paths = ['.gitignore','.github/workflows/ci.yml','README.md','AGENTS.md','docs/CI.md','packages/README.md','packages/registry.json','scripts/check-bootstrap.mjs','tests/bootstrap.test.mjs', "docs/.nojekyll", "docs/index.html", "docs/lab/index.html", "docs/lab/style.css", "docs/lab/core.mjs", "docs/lab/app.mjs", "docs/lab/worker.mjs", "docs/lab/sw.js", "docs/lab/manifest.webmanifest", "docs/lab/icon.svg", "tests/lab.test.mjs", "scripts/browser-smoke.mjs"];
+const paths = ['.gitignore','.github/workflows/ci.yml','README.md','AGENTS.md','docs/CI.md','packages/README.md','packages/registry.json','scripts/check-bootstrap.mjs','tests/bootstrap.test.mjs', "docs/.nojekyll", "docs/index.html", "docs/lab/index.html", "docs/lab/style.css", "docs/lab/core.mjs", "docs/lab/app.mjs", "docs/lab/worker.mjs", "docs/lab/sw.js", "docs/lab/manifest.webmanifest", "docs/lab/icon.svg", "tests/lab.test.mjs", "scripts/browser-smoke.mjs", "experiments/t01/README.md", "experiments/t01/build.sh", "experiments/t01/probe.c", "experiments/t01/index.html", "experiments/t01/probe.mjs", "experiments/t01/smoke.mjs"];
 const empty = () => ({schema:1, phase:'bootstrap', packages:[]});
 test('accepts empty registry and exact bootstrap inventory', () => assert.equal(checkBootstrap(empty(), paths),true));
 test('rejects admitted packages', () => assert.throws(() => checkBootstrap({...empty(),packages:[{id:'game'}]},paths), /no admitted packages/));
