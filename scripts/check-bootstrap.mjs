@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url';
 const allowed = new Set([
   '.gitignore', '.github/workflows/ci.yml', 'README.md', 'AGENTS.md',
   'docs/CI.md', 'packages/README.md', 'packages/registry.json',
-  'scripts/check-bootstrap.mjs', 'tests/bootstrap.test.mjs'
+  'scripts/check-bootstrap.mjs', 'tests/bootstrap.test.mjs',
+  "docs/.nojekyll", "docs/index.html", "docs/lab/index.html", "docs/lab/style.css", "docs/lab/core.mjs", "docs/lab/app.mjs", "docs/lab/worker.mjs", "docs/lab/sw.js", "docs/lab/manifest.webmanifest", "docs/lab/icon.svg", "tests/lab.test.mjs", "scripts/browser-smoke.mjs"
 ]);
 
 export function checkBootstrap(registry, paths) {
@@ -25,5 +26,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const registry = JSON.parse(readFileSync(new URL('../packages/registry.json', import.meta.url), 'utf8'));
   const paths = execFileSync('git', ['ls-files', '-z'], {encoding:'utf8'}).split('\0').filter(Boolean);
   checkBootstrap(registry, paths);
-  console.log('Bootstrap inventory PASS; no game packages admitted (not a license audit).');
+  console.log('Lab inventory PASS; no game packages admitted (not a license audit).');
 }
