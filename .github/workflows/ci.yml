@@ -1,4 +1,4 @@
-name: Bootstrap CI
+name: Lab CI
 on:
   pull_request:
     branches: [main]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   bootstrap:
-    name: Bootstrap boundary and tests
+    name: Lab boundary, unit and Chromium smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -22,6 +22,11 @@ jobs:
         run: |
           node --version
           node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
-          node --test tests/bootstrap.test.mjs
+          node --test tests/bootstrap.test.mjs tests/lab.test.mjs
       - name: Inspect tracked inventory
         run: node scripts/check-bootstrap.mjs
+      - name: Actual browser smoke (runner Chrome)
+        run: |
+          google-chrome --version
+          node -e "if (typeof WebSocket !== 'function') process.exit(1)"
+          timeout 110s node scripts/browser-smoke.mjs

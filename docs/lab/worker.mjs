@@ -1,0 +1,2 @@
+import {wasmBasic} from './core.mjs';
+self.onmessage=async({data})=>{try{if(data.kind==='basic'){self.postMessage({value:await wasmBasic()});return}if(data.kind==='shared'){const v=new Int32Array(data.buffer);self.postMessage({before:Atomics.add(v,0,1)});return}throw Error('unknown probe')}catch(e){self.postMessage({error:String(e)})}};

@@ -1,7 +1,7 @@
 # CLASSIC Mobile — public engineering lab
 
-Independent mobile ports of legally available classic games. Current scope: L4.0 bootstrap; no game engine, original game files, playable port or deployment is included.
+L4.1 synthetic device diagnostics. No game engine, original game files or playable port. No third-party game packages admitted.
 
-See [engineering rules](AGENTS.md), [CI contract](docs/CI.md), [package boundary](packages/README.md).
+[Device lab](docs/lab/index.html) · [engineering rules](AGENTS.md) · [CI contract](docs/CI.md) · [package boundary](packages/README.md).
 
-Checks: Node.js 20+ (built-in modules only), `node --test tests/bootstrap.test.mjs`, `node scripts/check-bootstrap.mjs`. No dependency install needed. Third-party games retain their respective licenses; this repository does not grant rights to them.
+Node 20+ unit checks: `node --test tests/bootstrap.test.mjs tests/lab.test.mjs`; inventory: `node scripts/check-bootstrap.mjs`. Real Chromium smoke: Node 22+ with native WebSocket and installed Chrome, `node scripts/browser-smoke.mjs`. No dependency installation. Static publication source: main /docs; configure Pages separately. Physical Safari and standalone PWA tests are separate from CI.
