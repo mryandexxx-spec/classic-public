@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+const allowed = new Set([
+  '.gitignore', '.github/workflows/ci.yml', 'README.md', 'AGENTS.md',
+  'docs/CI.md', 'packages/README.md', 'packages/registry.json',
+  'scripts/check-bootstrap.mjs', 'tests/bootstrap.test.mjs'
+]);
+
+export function checkBootstrap(registry, paths) {
+  if (!registry || registry.schema !== 1 || registry.phase !== 'bootstrap' ||
+      !Array.isArray(registry.packages) || registry.packages.length !== 0 ||
+      Object.keys(registry).sort().join(',') !== 'packages,phase,schema') {
+    throw new Error('Bootstrap registry must contain no admitted packages');
+  }
+  if (!Array.isArray(paths)) throw new Error('Missing tracked inventory');
+  const actual = new Set(paths);
+  for (const p of actual) if (!allowed.has(p)) throw new Error('Unexpected tracked path: ' + p);
+  for (const p of allowed) if (!actual.has(p)) throw new Error('Missing expected path: ' + p);
+  return true;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const registry = JSON.parse(readFileSync(new URL('../packages/registry.json', import.meta.url), 'utf8'));
+  const paths = execFileSync('git', ['ls-files', '-z'], {encoding:'utf8'}).split('\0').filter(Boolean);
+  checkBootstrap(registry, paths);
+  console.log('Bootstrap inventory PASS; no game packages admitted (not a license audit).');
+}
