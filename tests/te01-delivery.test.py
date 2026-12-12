@@ -31,5 +31,20 @@ class Boundary(unittest.TestCase):
     with tempfile.TemporaryDirectory() as td:
         p=Path(td)/"bad.tar.gz";p.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError,"qualified artifact digest"):m.unpack_previous(p,Path(td)/"out")
-    self.assertTrue(m.source_url().endswith("/classic-tyrian-enhanced-e1.1/te01-e1.1-engine-source.tar.xz"))
+    self.assertTrue(m.source_url().endswith("/classic-tyrian-enhanced-e1.3/te01-e1.3-engine-source.tar.xz"))
+ def test_previous_direct_source_metadata_and_bytes(self):
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as td:
+        root=Path(td);(root/"sources").mkdir()
+        data=b"previous exact corresponding source";name="old.tar.xz"
+        (root/"sources"/name).write_bytes(data)
+        previous={**m.P["previous"],"sourceAsset":name,"sourceBytes":len(data),"sourceSha256":m.sha(data)}
+        with patch.dict(m.P,{"previous":previous}):
+            meta={"url":m.source_url("previous"),"bytes":len(data),"sha256":m.sha(data),"pairedPath":"sources/"+name}
+            m.verify_previous_source(root,{"engineSource":meta})
+            with self.assertRaisesRegex(ValueError,"metadata"):
+                m.verify_previous_source(root,{"engineSource":{**meta,"url":"https://example.invalid"}})
+            (root/"sources"/name).write_bytes(b"X"*len(data))
+            with self.assertRaisesRegex(ValueError,"source hash"):
+                m.verify_previous_source(root,{"engineSource":meta})
 if __name__=="__main__":unittest.main()

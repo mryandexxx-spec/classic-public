@@ -55,9 +55,19 @@ publish(){
     rm "$store/public-$name"
   done
 }
+# The previous corresponding source is still publicly downloadable, not
+# merely present in the paired rollback archive.
+prev_tag="$(jq -er .previous.tag "$root/delivery-policy.json")"
+prev_target="$(jq -er .previous.merged "$root/delivery-policy.json")"
+prev_asset="$(jq -er .previous.sourceAsset "$root/delivery-policy.json")"
+prev_sha="$(jq -er .previous.sourceSha256 "$root/delivery-policy.json")"
+test "$(gh api "repos/$repo/git/ref/tags/$prev_tag" --jq .object.sha)" = "$prev_target"
+curl --fail --location --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 25000000 -o "$store/previous-source" "https://github.com/$repo/releases/download/$prev_tag/$prev_asset"
+test "$(sha256sum "$store/previous-source" | cut -d' ' -f1)" = "$prev_sha"
+echo "Durable previous corresponding source PASS $prev_tag/$prev_asset $prev_sha"
 cp "$r3" "$store/classic-r3-qualified.zip"
 cp "$classic" "$store/classic-r4-qualified.zip"
-cp "$enhanced" "$store/te01-e1.1-qualified.zip"
+cp "$enhanced" "$store/te01-e1.3-qualified.zip"
 publish r3 "$store/classic-r3-qualified.zip"
 publish classic "$store/classic-r4-qualified.zip"
-publish enhanced "$store/te01-e1.1-qualified.zip" "$work/te01-e1.1-paired.tar.gz" "$work/te01-e1.1-engine-source.tar.xz" "$work/proof.json"
+publish enhanced "$store/te01-e1.3-qualified.zip" "$work/te01-e1.3-paired.tar.gz" "$work/te01-e1.3-engine-source.tar.xz" "$work/proof.json"

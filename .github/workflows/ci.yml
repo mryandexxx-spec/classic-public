@@ -153,8 +153,8 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      - name: Qualify compact publication from exact E1.1 and R4 artifacts
-        if: github.head_ref == 'delivery/te01-e11-publish' && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Qualify compact publication from exact E1.3 and R4 artifacts
+        if: github.head_ref == 'delivery/te01-e13-publish' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -170,13 +170,13 @@ jobs:
           trap 'rm -rf "$RUNNER_TEMP/compact-original"' EXIT
           curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 45 --max-filesize 16777216 -o "$RUNNER_TEMP/compact-original/tyrian21.zip" https://camanis.net/tyrian/tyrian21.zip
           echo "7790d09a2a3addcd33c66ef063d5900eb81cc9c342f4807eb8356364dd1d9277  $RUNNER_TEMP/compact-original/tyrian21.zip" | sha256sum --check
-          EXPECT_NATIVE_RU=1 timeout 180s node experiments/te01/browser-smoke.mjs "$RUNNER_TEMP/compact/site/tyrian-enhanced" "$RUNNER_TEMP/compact/site/tyrian" "$RUNNER_TEMP/compact-original/tyrian21.zip" "$RUNNER_TEMP/compact/previous/tyrian-enhanced"
+          EXPECT_NATIVE_RU=3 timeout 180s node experiments/te01/browser-smoke.mjs "$RUNNER_TEMP/compact/site/tyrian-enhanced" "$RUNNER_TEMP/compact/site/tyrian" "$RUNNER_TEMP/compact-original/tyrian21.zip" "$RUNNER_TEMP/compact/previous/tyrian-enhanced"
           python3 experiments/te01/admission.py record "$RUNNER_TEMP/compact/proof.json" "$RUNNER_TEMP/publication-proof"
       - name: Retain compact publication proof
-        if: github.head_ref == 'delivery/te01-e11-publish' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.head_ref == 'delivery/te01-e13-publish' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: te01-e1.1-publication-proof
+          name: te01-e1.3-publication-proof
           path: ${{ runner.temp }}/publication-proof/
           if-no-files-found: error
           retention-days: 7

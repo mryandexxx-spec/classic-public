@@ -137,6 +137,8 @@ try{
    await tap('[data-key="41"]');await panel('hangar');
    console.log('TE01 E1.3 actual native campaign hangar, equipment preview/cancel, shop settings and navigation PASS');
  }
+ const preRollback=await get();
+ assert.ok(preRollback.checkpoint.revision>0&&preRollback.checkpoint.digest);
  await nav('tyrian','T01C-r4');const old=await wait('Classic separate cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
  assert.equal(old.checkpoint.revision,classicRevision);assert.equal(old.checkpoint.digest,classicDigest);assert.equal(await reject(enhancedBackup),true);
  const scopes=await ev("(async()=>{const r=await navigator.serviceWorker.getRegistrations();return r.map(x=>new URL(x.scope).pathname).sort()})()");
@@ -148,7 +150,10 @@ try{
    assert.notEqual(v(previous),v(enhanced));
    await nav('tyrian-enhanced',enhancedBuild);
    const baseline=await wait('Enhanced rollback baseline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
-   assert.equal(baseline.checkpoint.digest,cold.checkpoint.digest);
+   assert.deepEqual(baseline.checkpoint,preRollback.checkpoint);
+   assert.deepEqual(baseline.enhanced.preferences,preRollback.enhanced.preferences);
+   assert.equal(baseline.enhanced.preferences.auto,true);
+   assert.equal(baseline.enhanced.preferences.language,nativeExtended?'ru':'original');
    const online=()=>send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
    const offline=()=>send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
    async function changeVersion(nextRoot,nextBuild){
@@ -165,15 +170,17 @@ try{
      }
      assert.equal(next.build,nextBuild);assert.equal(next.cacheVersion,v(nextRoot));assert.notEqual(next.launch,from.launch);
      assert.equal(next.checkpoint.revision,baseline.checkpoint.revision);assert.equal(next.checkpoint.digest,baseline.checkpoint.digest);
-     assert.equal(next.enhanced.preferences.auto,true);assert.equal(next.enhanced.preferences.language,'original');
+     assert.deepEqual(next.enhanced.preferences,baseline.enhanced.preferences);
      await offline();await send('Page.reload');
      const c=await wait('version cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==next.launch);
      assert.equal(c.build,nextBuild);assert.equal(c.cacheVersion,v(nextRoot));assert.equal(c.checkpoint.revision,baseline.checkpoint.revision);assert.equal(c.checkpoint.digest,baseline.checkpoint.digest);
+     assert.deepEqual(c.enhanced.preferences,baseline.enhanced.preferences);
      assert.equal(await ev('navigator.onLine'),false);
      return {build:c.build,cache:c.cacheVersion,revision:c.checkpoint.revision};
    }
-   const rollback=await changeVersion(previous,'TE01-e1'),updated=await changeVersion(enhanced,enhancedBuild);
-   console.log('TE01 actual Enhanced E1.1→E1→E1.1 rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
+   const priorBuild=nativeExtended?'TE01-e1.1':'TE01-e1';
+   const rollback=await changeVersion(previous,priorBuild),updated=await changeVersion(enhanced,enhancedBuild);
+   console.log('TE01 actual Enhanced '+enhancedBuild+'→'+priorBuild+'→'+enhancedBuild+' rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
  }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('TE01 same-origin edition isolation, foreign backup refusal and both cold offline checkpoints PASS',JSON.stringify({classicRevision,enhancedRevision:cold.checkpoint.revision,scopes}));
