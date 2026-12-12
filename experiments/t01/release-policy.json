@@ -69,6 +69,7 @@
   "excludedSDLSourcePrefixes": [
     "src/hidapi/testgui/",
     "src/hidapi/hidtest/",
-    "src/test/"
+    "src/test/",
+    "src/main/winrt/"
   ]
 }
