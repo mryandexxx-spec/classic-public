@@ -17,7 +17,10 @@ from pathlib import Path
 runtime,sdk=map(Path,sys.argv[1:]);m=json.loads((runtime/"runtime-inventory.json").read_text())
 for n,h in m.items():
     assert hashlib.sha256((runtime/n).read_bytes()).hexdigest()==h,n
-    if n.startswith("emscripten/"):
+    if n=="emscripten/AUTHORS":
+        data=(runtime/n).read_bytes()
+        assert hashlib.sha1(("blob "+str(len(data))+"\0").encode()+data).hexdigest()=="aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1"
+    elif n.startswith("emscripten/"):
         assert hashlib.sha256((sdk/n.removeprefix("emscripten/")).read_bytes()).hexdigest()==h,n
 print("R3 exact bundled runtime/SDK source match",len(m))
 PY

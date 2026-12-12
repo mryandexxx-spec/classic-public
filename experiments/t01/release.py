@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Assemble/verify a source-complete, data-free candidate. No network or deploy."""
-import hashlib,io,json,os,re,shutil,stat,subprocess,sys,tarfile,zipfile
+import hashlib,io,json,os,re,shutil,stat,subprocess,sys,tarfile,zipfile,threading,urllib.request,urllib.error
+from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path,PurePosixPath
 ROOT=Path(__file__).resolve().parent
 POL=json.loads((ROOT/"release-policy.json").read_text())
@@ -43,9 +44,11 @@ def verify_sources(folder):
     r=source_members(folder/"runtime-source.tar.gz","runtime-source")
     for n in ["engine/COPYING","engine/src/opl.c","engine/src/opl.h","engine/src/mtrand.c","shell/compile.sh","shell/patch-engine.py","shell/build.sh","shell/release.py","shell/release-policy.json","shell/licenses/LGPL-2.1.txt","shell/THIRD-PARTY-NOTICES.txt","rebuild.sh","BUILDING.md","engine-inventory.json","linked-libraries.json","linked-archives.json","link.map"]:
         require(n in e,"missing corresponding source "+n)
-    for n in ["SDL2/LICENSE.txt","SDL2/src/SDL.c","SDL2/include/SDL.h","emscripten/LICENSE","emscripten/src/preamble.js","emscripten/src/lib/libasync.js","emscripten/src/lib/libidbfs.js","emscripten/src/lib/libhtml5.js","emscripten/system/lib/libc/musl/COPYRIGHT","emscripten/system/lib/compiler-rt/LICENSE.TXT","emscripten/system/lib/dlmalloc.c","emscripten/system/lib/html5/callback.c","emscripten/system/lib/gl/gl.c","emscripten/tools/ports/sdl2.py","runtime-inventory.json"]:
+    for n in ["SDL2/LICENSE.txt","SDL2/src/SDL.c","SDL2/include/SDL.h","emscripten/LICENSE","emscripten/AUTHORS","SDL2/src/hidapi/LICENSE-bsd.txt","SDL2/src/video/yuv2rgb/LICENSE","emscripten/src/preamble.js","emscripten/src/lib/libasync.js","emscripten/src/lib/libidbfs.js","emscripten/src/lib/libhtml5.js","emscripten/system/lib/libc/musl/COPYRIGHT","emscripten/system/lib/compiler-rt/LICENSE.TXT","emscripten/system/lib/dlmalloc.c","emscripten/system/lib/html5/callback.c","emscripten/system/lib/gl/gl.c","emscripten/tools/ports/sdl2.py","runtime-inventory.json"]:
         require(n in r,"missing runtime corresponding source "+n)
     require(json.loads(e["shell/release-policy.json"])==POL,"source release policy mismatch")
+    authors=r["emscripten/AUTHORS"]
+    require(hashlib.sha1(("blob "+str(len(authors))+"\0").encode()+authors).hexdigest()==POL["emscriptenAuthorsBlob"],"author list provenance")
     rows=json.loads(e["engine-inventory.json"])
     require(len(rows)==102 and len({x["name"] for x in rows})==102,"engine source count")
     require(set(x["name"] for x in rows)=={n.split("/")[-1] for n in e if re.fullmatch(r"engine/src/[^/]+\.[ch]",n)},"engine source inventory mismatch")
@@ -83,6 +86,28 @@ def verify_game(game):
         require((game/n).read_bytes()==e["shell/"+n],"source/runtime mismatch "+n)
     require((game/"COPYING").read_bytes()==e["engine/COPYING"] and (game/"LGPL-2.1.txt").read_bytes()==e["shell/licenses/LGPL-2.1.txt"],"license mismatch")
     return rel
+def verify_http_sources(site):
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self,*a,**kw): super().__init__(*a,directory=str(site),**kw)
+        def do_GET(self):
+            if not self.path.startswith("/classic-public/"):
+                self.send_error(404);return
+            self.path=self.path.removeprefix("/classic-public")
+            super().do_GET()
+        def log_message(self,*a): pass
+    server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+    base="http://127.0.0.1:"+str(server.server_port)+"/classic-public/"
+    try:
+        for n in ["index.html","lab/index.html","tyrian/play.html","tyrian/sources.html","tyrian/release.json","tyrian/engine.wasm","tyrian/source/t01c-r3/engine-source.tar.gz","tyrian/source/t01c-r3/runtime-source.tar.gz"]:
+            with urllib.request.urlopen(base+n,timeout=10) as response:
+                require(response.status==200 and sha(response.read())==digest(site/n),"static source access "+n)
+        try:
+            urllib.request.urlopen(base+"tyrian/tyrian21.zip",timeout=10)
+            raise ValueError("original archive unexpectedly served")
+        except urllib.error.HTTPError as error: require(error.code==404,"unexpected original archive response")
+    finally: server.shutdown();server.server_close();thread.join()
+    print("R3 same-place HTTP source access PASS (local staged site)")
 def git(*args):
     return subprocess.check_output(["git",*args],text=True).strip()
 def assemble(out,bundle):
@@ -97,8 +122,8 @@ def assemble(out,bundle):
     index=site/"index.html"
     s=index.read_text()
     link='<p><a href="./tyrian/play.html">Tyrian 2.1 · CLASSIC Lab (original ZIP required)</a></p>'
-    require("</body>" in s,"launcher anchor")
-    index.write_text(s.replace("</body>",link+"\n</body>"))
+    require(s.count("</html>")==1,"launcher anchor")
+    index.write_text(s.replace("</html>",link+"\n</html>"))
     rel={"schema":1,"release":POL["release"],"originalDataIncluded":False,"cacheVersion":json.loads((game/"package.json").read_text())["version"],"sourceTree":git("rev-parse","HEAD^{tree}"),"files":inventory(game)}
     write_json(game/"release.json",rel)
     verify_game(game)
@@ -106,8 +131,11 @@ def assemble(out,bundle):
     pr=ev["pull_request"]
     q={"schema":1,"repository":os.environ["GITHUB_REPOSITORY"],"run":int(os.environ["GITHUB_RUN_ID"]),"attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"pr":pr["number"],"head":pr["head"]["sha"],"base":pr["base"]["sha"],"preview":git("rev-parse","HEAD"),"tree":rel["sourceTree"],"files":inventory(site)}
     write_json(bundle/"qualification.json",q)
-    require(git("rev-parse","HEAD^1")==q["base"] and git("rev-parse","HEAD^2")==q["head"],"not tested PR merge preview")
+    # Shallow checkout has the parent IDs in the commit object, not parent trees.
+    parents=[l.split()[1] for l in git("cat-file","-p","HEAD").split("\n") if l.startswith("parent ")]
+    require(parents==[q["base"],q["head"]],"not tested PR merge preview")
     require(sum(v["bytes"] for v in q["files"].values())<LIMIT,"release exceeds 25 MB")
+    verify_http_sources(site)
     print("R3 EXACT candidate verified",rel["cacheVersion"],q["tree"],len(q["files"]),"site files",sum(v["bytes"] for v in q["files"].values()),"bytes")
     for n in ["engine.js","engine.wasm","source/t01c-r3/engine-source.tar.gz","source/t01c-r3/runtime-source.tar.gz"]: print("R3 release",n,rel["files"][n])
 def read_bundle(archive,dest):

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Prepare exact source/notice candidates from the actual compiler input.
 # Never publishes or certifies rights. No original game data is an input.
-import hashlib,json,re,shutil,sys,tarfile,subprocess
+import hashlib,json,re,shutil,sys,tarfile,subprocess,zipfile
 from pathlib import Path
 engine,shell,sdk,ports,out=map(Path,sys.argv[1:])
 policy=json.loads((shell/"release-policy.json").read_text())
@@ -29,6 +29,15 @@ runtime=out/"runtime-source"
 for name in ["src","include"]:
     shutil.copytree(sdl/name,runtime/"SDL2"/name)
 shutil.copy2(sdl/"LICENSE.txt",runtime/"SDL2"/"LICENSE.txt")
+# Ensure the copied SDL tree really matches the checksum-pinned archive.
+with zipfile.ZipFile(archive) as z:
+    expected={n.removeprefix("SDL-release-2.32.10/") for n in z.namelist()
+              if n.startswith("SDL-release-2.32.10/") and not n.endswith("/")
+              and (n.startswith("SDL-release-2.32.10/src/") or n.startswith("SDL-release-2.32.10/include/") or n=="SDL-release-2.32.10/LICENSE.txt")}
+    actual={p.relative_to(runtime/"SDL2").as_posix() for p in (runtime/"SDL2").rglob("*") if p.is_file()}
+    assert actual==expected,actual^expected
+    for n in actual: assert (runtime/"SDL2"/n).read_bytes()==z.read("SDL-release-2.32.10/"+n),n
+    print("R3 exact SDL archive/source match",len(actual))
 # SDK's actual source tree, including JS libraries, system libc/rt and port
 # recipes. Exclude generated caches and Python bytecode. Full runtime source
 # snapshot is a separate companion; no compiler executable is distributed.
@@ -49,7 +58,7 @@ def copy_sdk(name):
         shutil.copytree(src,dest,ignore=shutil.ignore_patterns("__pycache__","*.pyc",".git"),symlinks=False)
     else:
         shutil.copy2(src,dest)
-for name in ["src","system/include","system/lib/libc","system/lib/pthread","system/lib/gl","system/lib/html5","system/lib/dlmalloc.c","system/lib/compiler-rt/lib/builtins","system/lib/compiler-rt/include","system/lib/compiler-rt/LICENSE.TXT","tools/system_libs.py","tools/ports/sdl2.py","tools/ports/sdl2","tools/js_manipulation.py","LICENSE","AUTHORS.txt","emscripten-version.txt"]:
+for name in ["src","system/include","system/lib/libc","system/lib/pthread","system/lib/gl","system/lib/html5","system/lib/dlmalloc.c","system/lib/compiler-rt/lib/builtins","system/lib/compiler-rt/include","system/lib/compiler-rt/LICENSE.TXT","tools/system_libs.py","tools/ports/sdl2.py","tools/ports/sdl2","tools/js_manipulation.py","LICENSE","AUTHORS","emscripten-version.txt"]:
     copy_sdk(name)
 assert (runtime/"emscripten"/"LICENSE").is_file()
 assert (runtime/"emscripten"/"system/lib/libc/musl/COPYRIGHT").is_file()
@@ -98,6 +107,8 @@ for name,p in {
     "Emscripten.txt":sdk/"LICENSE",
     "musl.txt":sdk/"system/lib/libc/musl/COPYRIGHT",
     "compiler-rt.txt":sdk/"system/lib/compiler-rt/LICENSE.TXT",
+    "SDL-HIDAPI-BSD.txt":sdl/"src/hidapi/LICENSE-bsd.txt",
+    "SDL-yuv2rgb-BSD.txt":sdl/"src/video/yuv2rgb/LICENSE",
 
 }.items():
     assert p.is_file(),p

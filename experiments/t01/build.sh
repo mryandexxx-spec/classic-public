@@ -49,7 +49,15 @@ source "$WORK/emsdk/emsdk_env.sh"
 set -u
 emcc --version
 emcc --version | head -1 | grep -F "$SDK_VERSION"
-PORT="$WORK/emsdk/upstream/emscripten/tools/ports/sdl2.py"
+# AUTHORS is metadata at the exact Emscripten source commit, not necessarily
+# shipped by the SDK binary distribution. Retrieve and verify only that text.
+SDK_SRC="$WORK/emsdk/upstream/emscripten"
+if ! test -f "$SDK_SRC/AUTHORS"; then
+  curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 2 --max-time 25 --max-filesize 100000 \
+    -o "$SDK_SRC/AUTHORS" https://raw.githubusercontent.com/emscripten-core/emscripten/afa15e0c56d1292e073c2c91bafc1d5e0cdf0dd3/AUTHORS
+fi
+test "$(git hash-object "$SDK_SRC/AUTHORS")" = aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1
+PORT="$SDK_SRC/tools/ports/sdl2.py"
 grep -F "VERSION = '2.32.10'" "$PORT"
 grep -F "$SDL_HASH" "$PORT"
 mkdir "$OUT/site"

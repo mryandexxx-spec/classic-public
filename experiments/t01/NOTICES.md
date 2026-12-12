@@ -43,6 +43,7 @@ The runtime source archive contains the actually linked SDL2 and Emscripten
 runtime source paths and original license notices. Generated JS carries the
 Emscripten license notice. The seven reviewed linked archives and their
 source mapping are recorded in release-policy.json and linked-archives.json.
+SDL includes HIDAPI (BSD option chosen; original alternative license texts retained) and yuv2rgb (Adrien Descamps, BSD-style); their notices are included. The Emscripten AUTHORS list is from the exact compiler source revision.
 dlmalloc 2.8.6 by Doug Lea was dedicated to the public domain under CC0;
 Emscripten changes retain MIT/NCSA terms. LLVM compiler-rt retains Apache
 2.0 with LLVM exceptions. All source-specific terms and notices remain in
