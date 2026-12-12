@@ -187,7 +187,7 @@ def te_ru_row(table,labels,capacity):
     for i,label in enumerate(labels):
         if label is not None:
             te_ru_fields[f"{table}[{i}]"]=(label,capacity)
-te_ru_row("menuInt[1]",["АНГАР","КУБЫ ДАННЫХ","О КОРАБЛЕ","УЛУЧШЕНИЯ","НАСТРОЙКИ","СЛЕД. УРОВЕНЬ","ВЫХОД"],18)
+te_ru_row("menuInt[1]",["АНГАР","КУБЫ","О КОРАБЛЕ","УЛУЧШЕНИЯ","НАСТРОЙКИ","СЛЕД. УРОВЕНЬ","ВЫХОД"],18)
 te_ru_row("menuInt[2]",["УЛУЧШЕНИЯ","КОРПУС","ПЕРЕДНЕЕ","ЗАДНЕЕ","ЩИТ","ГЕНЕРАТОР","ЛЕВЫЙ МОДУЛЬ","ПРАВЫЙ МОДУЛЬ","НАЗАД"],18)
 te_ru_row("menuInt[3]",["НАСТРОЙКИ","ЗАГРУЗИТЬ","СОХРАНИТЬ","МУЗЫКА","ЗВУКИ","ГЕЙМПАД","КЛАВИАТУРА","НАЗАД"],18)
 te_ru_row("menuInt[6]",["КЛАВИАТУРА","ВВЕРХ","ВНИЗ","ВЛЕВО","ВПРАВО","ОГОНЬ","СМЕНА ОГНЯ","ЛЕВ. МОДУЛЬ","ПРАВ. МОДУЛЬ","СБРОС","НАЗАД"],18)
@@ -199,10 +199,10 @@ te_ru_row("detailLevel",["386","486","ДЕТАЛИ","PENTIUM","VGA","МАКСИ�
 te_ru_row("gameSpeedText",["ОЧЕНЬ МЕДЛ.","МЕДЛЕННЕЕ","МЕДЛЕННО","НОРМАЛЬНО","БЫСТРО"],13)
 te_ru_row("inputDevices",["КЛАВИАТУРА","МЫШЬ","ГЕЙМПАД"],13)
 for i,label in {
-    2:"ПУСТО",3:"КУБЫ",4:"НАЖМИТЕ КЛАВИШУ",5:"НАЗАД",7:"ВСТАВЬТЕ МОНЕТУ",
+    2:"ПУСТО",3:"КУБЫ",4:"НАЖМИТЕ OK",5:"НАЗАД",7:"ВСТАВЬТЕ МОНЕТУ",
     9:"ДА",10:"НЕТ",11:"ПРОЧИТАНО",12:"НАЗАД",13:"ГОТОВО",14:"НЕТ",
     20:"УДАЧИ!",21:"ИГРА ОКОНЧЕНА",22:"ПАУЗА",24:"СТРАНИЦА",25:"СТР.",
-    26:"ПРОЙДЕН",27:"КРЕДИТЫ:",28:"ВЫЙТИ ИЗ ИГРЫ?",33:"В МЕНЮ",
+    26:"ПРОЙДЕН",27:"КРЕДИТЫ:",28:"ВЫЙТИ ИЗ ИГРЫ?",30:"ВОЗВРАТ В ГЛАВНОЕ МЕНЮ.",33:"В МЕНЮ",
     37:"ОЧКИ:",38:"ЗАГРУЗИТЬ ИГРУ",39:"ЗАГРУЗИТЬ (2 ИГРОКА)",
     44:"ПЕРЕДНЕЕ УСИЛЕНО",45:"ЗАДНЕЕ УСИЛЕНО",
     50:"РЕКОРДЫ",59:"БОНУСНЫЙ УРОВЕНЬ",61:"ВЫХОД ИЗ",63:"ВЗЯТО:",66:"ВРЕМЯ"
@@ -217,6 +217,7 @@ for i,label in {
     8:"ВЫБРАТЬ ЩИТ",9:"ВЫБРАТЬ ГЕНЕРАТОР",10:"ВЫБРАТЬ МОДУЛЬ",11:"НАЗАД",
     12:"ЗАГРУЗИТЬ ИГРУ",13:"СОХРАНИТЬ ИГРУ",14:"РЕГУЛИРОВАТЬ ГРОМКОСТЬ",
     15:"НАСТРОИТЬ ГЕЙМПАД",16:"НАСТРОИТЬ КЛАВИШИ",
+    17:"ВЫБРАТЬ УРОВЕНЬ",18:"ВЫБРАТЬ ПРЕДМЕТ",19:"НАЗНАЧИТЬ КЛАВИШУ",20:"ВЫБРАТЬ СОХРАНЕНИЕ",21:"ВЫБРАТЬ КУБ",22:"ЧИТАТЬ КУБ",
     23:"СТРЕЛКИ: УРОВЕНЬ ОРУЖИЯ",24:"СБРОСИТЬ КЛАВИШИ",
     25:"ПРОДОЛЖИТЬ ИГРУ",26:"ВЫЙТИ ИЗ ИГРЫ",27:"ДЕТАЛИ ГРАФИКИ",28:"СКОРОСТЬ ИГРЫ"
 }.items():
@@ -249,8 +250,26 @@ static void te_ru_install(unsigned int table)
     if (table > TINY_FONT || !te_ru_enabled()) return;
     if (sprite_table[table].count > 151 || !sprite_exists(table, 0)) abort();
     const Sprite *ref = sprite(table, 0); /* native A metrics, no pixel copying */
-    const unsigned int h = MAX(7, MIN(16, ref->height));
-    const unsigned int w = MAX(5, MIN(12, ref->width));
+    /* Measure actual native capital ink, not assumed bitmap height.
+     * Decode the same sprite format through the stock renderer. */
+    Uint8 reference[64*64];
+    SDL_Surface *probe=SDL_CreateRGBSurfaceFrom(reference,64,64,8,64,0,0,0,0);
+    if (!probe || !ref->width || ref->width>30) abort();
+    SDL_memset(reference,255,sizeof reference);
+    blit_sprite(probe,0,0,table,0);
+    unsigned int top=64,bottom=0;
+    for (unsigned int y=0;y<64;++y) for (unsigned int x=0;x<ref->width;++x)
+        if (reference[y*64+x]!=255) { top=MIN(top,y); bottom=MAX(bottom,y+1); }
+    if (top>=bottom || bottom>30) abort();
+    const unsigned int h=bottom, cap=bottom-top;
+    const unsigned int w=MAX(5,ref->width);
+    Uint8 shade[64];
+    for (unsigned int y=top;y<bottom;++y) {
+        unsigned int sum=0,count=0;
+        for (unsigned int x=0;x<ref->width;++x)
+            if (reference[y*64+x]!=255) { sum+=reference[y*64+x]&15; ++count; }
+        shade[y]=count?(Uint8)(sum/count):12;
+    }
     for (unsigned int i = 0; i < 33; ++i) {
         if (latin[i] && fontMap[latin[i]] >= 0 && sprite_exists(table, fontMap[latin[i]])) {
             fontMap[192+i] = fontMap[latin[i]];
@@ -274,17 +293,44 @@ static void te_ru_install(unsigned int table)
             g->data=malloc(g->size);
             if (!g->data) abort();
             for (unsigned int y=0;y<h;++y) for (unsigned int x=0;x<w;++x) {
-                unsigned int by=y*7/h, bx=x*5/w;
-                bool on = (bits[i][by] & (16u>>bx)) != 0;
-                /* Palette low nibble; native blitters apply hue/value/shadows. */
-                g->data[y*w+x]=on ? (Uint8)(14-(y*3/h)) : 253;
+                unsigned int by=y>=top?(cap>1?(y-top)*6/(cap-1):3):0;
+                unsigned int bx=MIN(4,((2*x+1)*5)/(2*w));
+                bool on = y>=top && (bits[i][by] & (16u>>bx)) != 0;
+                /* Match native A row brightness and cap alignment. */
+                g->data[y*w+x]=on ? shade[y] : 253;
             }
         }
         fontMap[192+i]=151+i;
     }
     sprite_table[table].count=184;
+    /* Pixel-level regression: actual new sprites, actual native blitters.
+     * Every ink pixel stays in the requested hue for all exercised values;
+     * transparency remains untouched. Detect overflow even if text draws. */
+    Uint8 mask[64*64];
+    const int brightness[]={-10,-5,-3,0,1,2,3,4,5,8,12};
+    for (unsigned int i=0;i<33;++i) {
+        SDL_memset(reference,255,sizeof reference);
+        blit_sprite(probe,0,0,table,151+i);
+        SDL_memcpy(mask,reference,sizeof mask);
+        unsigned int ink=0;
+        for (unsigned int p=0;p<sizeof mask;++p) if(mask[p]!=255) ++ink;
+        if(!ink) abort();
+        for (unsigned int b=0;b<COUNTOF(brightness);++b) {
+            SDL_memset(reference,255,sizeof reference);
+            blit_sprite_hv_unsafe(probe,0,0,table,151+i,12,brightness[b]);
+            for (unsigned int p=0;p<sizeof mask;++p) {
+                if (mask[p]==255) { if(reference[p]!=255) abort(); }
+                else {
+                    int v=(mask[p]&15)+brightness[b];
+                    Uint8 expected=192 | (Uint8)MAX(0,MIN(15,v));
+                    if(reference[p]!=expected) abort();
+                }
+            }
+        }
+    }
+    SDL_FreeSurface(probe);
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,33); }, table);
+    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,33); if (Module['teRuRaster']) Module['teRuRaster']($0,33,$1); }, table,(int)COUNTOF(brightness));
 #endif
 }
 '''.replace("ROWS",",".join(te_ru_rows)).replace("ALIASES",te_ru_aliases)
@@ -438,3 +484,81 @@ replace("src/mainint.c",'sprintf(tempStr, "%s %d%%", miscText[63-1], temp);','sp
 # font, localization pack or modified original archive.
 p=root/"src/opentyr.c"
 p.write_text("/* Modified by CLASSIC, 2026-12-12. Native localized settings display and render evidence. */\n"+p.read_text())
+
+# E1.3-R1: native legacy renderer has intentional unchecked luminance for
+# original sprites. Newly reserved Cyrillic glyphs must never wrap into a
+# different hue (the owner's screenshots show missing/dark upper strokes).
+p=root/"src/sprite.c";s=p.read_text()
+a=s.index("void blit_sprite_hv_unsafe(");b=s.index("\n}\n",a)+3;part=s[a:b]
+anchor="*pixels = hue | ((*data & 0x0f) + value);"
+assert part.count(anchor)==1
+part=part.replace(anchor,'''{
+                int luminance=(*data & 0x0f)+value;
+                if (table<=TINY_FONT && index>=151 && index<184)
+                    luminance=MAX(0,MIN(15,luminance));
+                *pixels=hue | luminance;
+            }''')
+p.write_text(s[:a]+part+s[b:])
+# Bound text by actual pixel width (not character count). For long item
+# labels retain their real identifiers and full original name in data.
+te_ru_fit=r'''
+static void te_ru_fit(char *text, unsigned int font, int width)
+{
+    size_t original=strlen(text),n=original;
+    if (JE_textWidth(text,font)<=width) return;
+    while(n>0) {
+        text[--n]='\0';
+        if (original-n>=3 && JE_textWidth(text,font)+JE_textWidth("...",font)<=width) {
+            memcpy(text+n,"...",4);
+            return;
+        }
+    }
+}
+'''
+replace("src/game_menu.c","void JE_itemScreen(void)\n{",te_ru_fit+"\nvoid JE_itemScreen(void)\n{",1)
+replace("src/game_menu.c","190 + i * 18 + 2, 37 + 1","(te_ru_enabled()?202:190) + i * 18 + 2, 37 + 1",1)
+replace("src/game_menu.c","190 + i * 18, 37, OPTION_SHAPES, 34","(te_ru_enabled()?202:190) + i * 18, 37, OPTION_SHAPES, 34",1)
+replace("src/game_menu.c","blit_sprite2(VGAScreen, 298, tempY+2, shopSpriteSheet, 247);","blit_sprite2(VGAScreen, 298, tempY+(te_ru_enabled()?10:2), shopSpriteSheet, 247);",1)
+replace("src/game_menu.c","JE_textShade(VGAScreen, 185, tempY, tempStr, temp2 / 16, temp2 % 16 - 8 - afford_shade, DARKEN);","if (te_ru_enabled()) te_ru_fit(tempStr,TINY_FONT,125);\n\t\t\t\tJE_textShade(VGAScreen, 185, tempY, tempStr, temp2 / 16, temp2 % 16 - 8 - afford_shade, DARKEN);",1)
+replace("src/game_menu.c","JE_textShade(VGAScreen, 10, 187, tempStr, 14, 1, DARKEN);","if (te_ru_enabled()) te_ru_fit(tempStr,TINY_FONT,300);\n\tJE_textShade(VGAScreen, 10, 187, tempStr, 14, 1, DARKEN);",1)
+# Shop hint and exit dialog title should use the existing native palette,
+# with a legible hue for the Russian confirmation question.
+replace("src/game_menu.c","JE_textShade(VGAScreen, 70, 66, miscText[28], 0, 5, FULL_SHADE);","JE_textShade(VGAScreen, 70, 66, miscText[28], te_ru_enabled()?12:0, te_ru_enabled()?2:5, FULL_SHADE);",1)
+p=root/"src/game_menu.c";s=p.read_text()
+a=s.index("JE_boolean JE_quitRequest(bool default_to_quit)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+anchor="\t\t\tblit_sprite(VGAScreen, 50, 50, OPTION_SHAPES, 35);"
+assert part.count(anchor)==1
+part=part.replace(anchor,"\t\t\tte_ru_render_begin();\n"+anchor)
+anchor="\t\t\tJE_mouseReplace();"
+assert part.count(anchor)==1
+part=part.replace(anchor,anchor+'\n\t\t\tte_ru_render_end("quit-dialog");')
+s=s[:a]+part+s[b:]
+# On the ship information screen show original engine facts in Russian,
+# rather than distributing a translation of the original flavor narrative.
+a=s.index("void JE_drawShipSpecs(");b=s.index("\n}\n",a)+3;part=s[a:b]
+old='JE_helpBox(screen, 100, 20, shipInfo[player[0].items.ship-1][0], 40, 9, 12, 1, FULL_SHADE);\n\tJE_helpBox(screen, 100, 100, shipInfo[player[0].items.ship-1][1], 40, 9, 12, 1, FULL_SHADE);'
+assert part.count(old)==1
+part=part.replace(old,'''if (te_ru_enabled()) {
+        char stats[64];
+        const unsigned int id=player[0].items.ship;
+        JE_outText(screen,100,20,'''+te_ru_c_literal("ПАРАМЕТРЫ КОРПУСА")+''',12,2);
+        if (id>0 && id<COUNTOF(ships)) {
+            snprintf(stats,sizeof stats,"%s %u",'''+te_ru_c_literal("БРОНЯ:")+''',(unsigned int)ships[id].dmg);
+            JE_outText(screen,100,40,stats,12,2);
+            snprintf(stats,sizeof stats,"%s %u",'''+te_ru_c_literal("ЦЕНА:")+''',(unsigned int)ships[id].cost);
+            JE_outText(screen,100,56,stats,12,2);
+        } else {
+            JE_outText(screen,100,40,'''+te_ru_c_literal("НЕТ ДАННЫХ")+''',12,2);
+        }
+    } else {
+        '''+old+'''
+    }''')
+s=s[:a]+part+s[b:]
+a=s.index("void JE_doShipSpecs(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+anchor="\tJE_drawShipSpecs(game_screen, VGAScreen2);"
+assert part.count(anchor)==1
+part=part.replace(anchor,"\tte_ru_render_begin();\n"+anchor)
+anchor="\tJE_scaleInPicture(VGAScreen, game_screen);"
+assert part.count(anchor)==1
+part=part.replace(anchor,anchor+'\n\tte_ru_render_end("ship-info");')
+p.write_text(s[:a]+part+s[b:])

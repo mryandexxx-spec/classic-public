@@ -8,7 +8,7 @@ import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
-const nativeExtended=process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
+const visualRepair=process.env.EXPECT_NATIVE_RU==='4',nativeExtended=visualRepair||process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=visualRepair?'TE01-e1.3-r1':nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
 const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced;
 const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
@@ -60,6 +60,7 @@ try{
    if(russian&&nativeRU){
      await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===33));
      assert.equal(await ev('document.querySelector("#teMenu")===null'),true);
+     if(visualRepair)await wait('all 33 Cyrillic glyph rasters at eleven native brightness values in three fonts',r=>[0,1,2].every(k=>r.enhanced.nativeText.raster[k]?.count===33&&r.enhanced.nativeText.raster[k]?.shades===11));
      await nativeMenu('title');
      if(nativeExtended)await checkSettings();
    }else if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
@@ -104,7 +105,7 @@ try{
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
  await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
  assert.equal(cold.checkpoint.digest,stopped.checkpoint.digest);assert.equal(cold.enhanced.preferences.auto,true);
- if(nativeRU){assert.equal(cold.enhanced.preferences.language,'original');await tap('#start');await menu('title');const english=await wait('original language after cold restart',r=>r.menu==='title'&&r.enhanced.nativeText.language==='original');assert.deepEqual(english.enhanced.nativeText.fonts,{});assert.deepEqual(english.enhanced.nativeText.draws,{});console.log('TE01 native Cyrillic glyph rendering, original touch menus and offline English fallback PASS')}
+ if(nativeRU){assert.equal(cold.enhanced.preferences.language,'original');await tap('#start');await menu('title');const english=await wait('original language after cold restart',r=>r.menu==='title'&&r.enhanced.nativeText.language==='original');assert.deepEqual(english.enhanced.nativeText.fonts,{});if(visualRepair)assert.deepEqual(english.enhanced.nativeText.raster,{});assert.deepEqual(english.enhanced.nativeText.draws,{});console.log('TE01 native Cyrillic glyph rendering, original touch menus and offline English fallback PASS')}
  if(nativeExtended){
    await ev('(()=>{const e=document.querySelector("#teLanguage");e.value="ru";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
    const from=await wait('Russian preference restored',r=>r.enhanced.preferences.language==='ru');
@@ -127,6 +128,10 @@ try{
      for(let i=0;i<3;i++){await gameTap(x,y);await sleep(350);if((await get()).enhanced.nativeText.panel===target)break}
      await panel(target);
    };
+   if(visualRepair){
+     await openShop(210,58,'ship-info');
+     await tap('[data-key="40"]');await panel('hangar');
+   }
    await openShop(210,74,'upgrades');
    await openShop(210,58,'equipment');
    await tap('[data-key="41"]');await panel('upgrades');
@@ -135,6 +140,11 @@ try{
    await tap('[data-key="41"]');await panel('hangar');
    await openShop(210,106,'navigation');
    await tap('[data-key="41"]');await panel('hangar');
+   if(visualRepair){
+     await tap('[data-key="41"]');await panel('quit-dialog');
+     await gameTap(195,134);await panel('hangar');
+     console.log('TE01 R1 native pixel palette, ship information, and quit dialog cancellation PASS');
+   }
    console.log('TE01 E1.3 actual native campaign hangar, equipment preview/cancel, shop settings and navigation PASS');
  }
  const preRollback=await get();
