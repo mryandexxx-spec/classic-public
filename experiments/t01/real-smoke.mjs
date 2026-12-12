@@ -97,11 +97,21 @@ try{
   assert.ok(live,'normal live level not reached: '+JSON.stringify(await get()));
   const checkpoint=await waitReport('native autosave committed',r=>r.live&&r.checkpoint.revision>0&&r.nativeSaved?.slot===11&&r.nativeSaved.episode===1&&r.nativeSaved.level>0,10000);
   const oldX=checkpoint.player.x,oldY=checkpoint.player.y,oldShots=checkpoint.shots;
-  const joy=await touchPoint('#joy',1,0.65,-0.65),fire=await touchPoint('[data-key="44"]',2);
-  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[joy,fire]});
+  // Start at the neutral center, then drag while the second finger fires.
+  // This is the ordinary mobile gesture, not a simultaneous artificial tap
+  // near two control edges. Capture geometry and engine state on failure.
+  const center=await touchPoint('#joy',1),joy=await touchPoint('#joy',1,0.65,-0.65),fire=await touchPoint('[data-key="44"]',2);
+  assert.equal(await evalJS('!!document.pointerLockElement'),false,'mobile shell must not lock pointer coordinates');
+  console.log('T01C R2 touch targets',JSON.stringify({center,joy,fire}));
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[center]});
   let moved;
   try{
-    moved=await waitReport('actual diagonal and primary fire',r=>r.live&&r.player.x>oldX+3&&r.player.y<oldY-3&&r.shots>oldShots&&(r.nativeKeys&25)===25,3500);
+    await waitReport('neutral joystick capture',r=>r.joy&&!r.joy.locked&&Math.abs(r.joy.dx)<0.28&&Math.abs(r.joy.dy)<0.28,1500);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[center,fire]});
+    await waitReport('second finger fire',r=>r.held.includes(44),1500);
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[joy,fire]});
+    moved=await waitReport('actual diagonal and primary fire',r=>r.live&&r.player.x>oldX+3&&r.player.y<oldY-3&&r.shots>oldShots&&(r.nativeKeys&25)===25&&r.held.includes(79)&&r.held.includes(82)&&r.held.includes(44),3500);
+    console.log('T01C R2 actual diagonal geometry',JSON.stringify(moved.joy));
   }finally{await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
   const released=await waitReport('native release',r=>r.live&&r.nativeKeys===0&&r.held.length===0&&r.levelTicks>moved.levelTicks,3000);
   console.log('T01C R2 live diagonal movement, actual weapon allocation and release PASS',JSON.stringify({before:{x:oldX,y:oldY,shots:oldShots},after:{player:moved.player,shots:moved.shots,nativeKeys:moved.nativeKeys},released:released.nativeKeys}));
@@ -125,7 +135,7 @@ try{
   await choose(backupPath,'#backupInput');
   const restored=await waitReport('real backup import',r=>r.backupAttempt===2&&r.importedSave===true);
   assert.equal(restored.checkpoint.digest,retained.checkpoint.digest);
-  await tap('#start');await menu('title');await tap('[data-key="81"]');await tap('[data-key="40"]');await menu('load',0);
+  await tap('#start');await menu('title');const titleBeforeLoad=(await get()).titleVisits;await tap('[data-key="81"]');await waitReport('load title selection',r=>r.menu==='title'&&r.titleVisits>titleBeforeLoad,5000);await tap('[data-key="40"]');await menu('load',0);
   // Wrap backwards twice from slot 1 to LAST LEVEL (slot 11).
   await tap('[data-key="82"]');await menu('load',11);
   await tap('[data-key="82"]');await menu('load',10);

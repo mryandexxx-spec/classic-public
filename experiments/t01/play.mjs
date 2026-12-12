@@ -53,7 +53,7 @@ async function prepare(data,restored){
       print:s=>{lines.push(String(s));report.loadedDemo=lines.some(l=>l.includes("loaded demo '"))},
       printErr:s=>{lines.push(String(s));if(/error: failed|Aborted\(/i.test(String(s)))report.errors.push(String(s))},
       locateFile:p=>new URL(p,location.href).href,
-      t01ManagedStorage:true,t01Persist:persistNative,t01SaveFailure:blockSave,
+      t01TouchControls:true,t01ManagedStorage:true,t01Persist:persistNative,t01SaveFailure:blockSave,
       showFatalOverlay:msg=>fail(Error(msg)),showQuitOverlay:()=>{report.phase='quit';releaseAll();$('setup').hidden=false;$('controls').hidden=true;note('Игра завершена. Закрой и открой приложение заново.');start.disabled=true},
       t01TitleReady:()=>{report.titleVisits++;setMenu('title',-1)},
       t01Menu:setMenu,t01Shot:p=>{if(p===1)report.shots++},
@@ -95,16 +95,18 @@ for(const button of document.querySelectorAll('[data-key]')){
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,e=>release(e.pointerId));
 }
 const joy=$('joy');
-let joyId=null;
+let joyId=null,joyRect=null;
 function moveJoy(e){
-  const r=joy.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);
+  const r=joyRect||joy.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);
+  report.joy={type:e.type,pointer:e.pointerId,x:e.clientX,y:e.clientY,dx,dy,left:r.left,top:r.top,width:r.width,height:r.height,locked:!!document.pointerLockElement};
   const n=Math.max(1,Math.hypot(dx,dy));joy.style.setProperty('--jx',(dx/n*28)+'px');joy.style.setProperty('--jy',(dy/n*28)+'px');
   update(e.pointerId,directions(dx,dy));
 }
-joy.addEventListener('pointerdown',e=>{if(joyId!==null)return;e.preventDefault();joyId=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch{}moveJoy(e)});
+joy.addEventListener('pointerdown',e=>{if(joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyRect=joy.getBoundingClientRect();try{joy.setPointerCapture(e.pointerId)}catch{}moveJoy(e)});
 joy.addEventListener('pointermove',e=>{if(joyId===e.pointerId)moveJoy(e)});
-for(const type of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(type,e=>{if(joyId!==e.pointerId)return;joyId=null;release(e.pointerId);joy.style.setProperty('--jx','0px');joy.style.setProperty('--jy','0px')});
-const reset=()=>{joyId=null;releaseAll()};
+for(const type of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(type,e=>{if(joyId!==e.pointerId)return;joyId=null;joyRect=null;release(e.pointerId);joy.style.setProperty('--jx','0px');joy.style.setProperty('--jy','0px')});
+const reset=()=>{joyId=null;joyRect=null;releaseAll()};
+window.addEventListener('resize',reset);
 window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
 try{busy=true;const data=await restoreOriginal();if(data)await prepare(data,true);else{report.phase='needs-data';note('Выбери официальный архив Tyrian 2.1.')}}
 catch(e){fail(e)}finally{busy=false}

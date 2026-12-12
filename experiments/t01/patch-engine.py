@@ -137,3 +137,8 @@ web='''#ifdef __EMSCRIPTEN__
 #endif'''
 s=s[:a]+web+s[b:]
 p.write_text(s)
+
+# Touch shell owns absolute pointer coordinates. Native relative mouse mode
+# attempts browser pointer lock in live gameplay and can interfere with the
+# virtual pad. Keep upstream relative-mouse behavior in other callers.
+replace("src/keyboard.c","void mouseSetRelative(bool enable)\n{","void mouseSetRelative(bool enable)\n{\n#ifdef __EMSCRIPTEN__\n\tif (EM_ASM_INT({ return Module['t01TouchControls'] ? 1 : 0; })) enable=false;\n#endif",1)
