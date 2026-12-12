@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Apply only to the pinned source tree. No gameplay modifications.
+from pathlib import Path
+import sys
+root=Path(sys.argv[1])
+def replace(path,old,new,count):
+    p=root/path
+    s=p.read_text()
+    if s.count(old)!=count:
+        raise SystemExit(f"unexpected patch anchor: {path} {s.count(old)} != {count}")
+    p.write_text(s.replace(old,new))
+# IDBFS database name is its mount path. Keep Tyrian Classic separate
+# from future games and editions; game-data archive is stored separately.
+replace("src/config.c",'return "/userdata";','return "/classic-tyrian21-classic-v1";',1)
+p=root/"src/platform_emscripten.c"
+s=p.read_text()
+assert s.count("'/userdata'")==2
+p.write_text(s.replace("'/userdata'","'/classic-tyrian21-classic-v1'"))
+# Evidence hooks: real title selection loop and actual level loop. No bypass
+# of menus, intro, timer, level loading, demo logic, or normal rules.
+p=root/"src/tyrian2.c"
+s=p.read_text()
+anchor="bool titleScreen(void)"
+assert s.count(anchor)==1
+s=s.replace(anchor,"#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif\n\n"+anchor)
+# Include must precede the earlier game loop as well.
+s=s.replace("#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif\n\n"+anchor,anchor)
+s="#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif\n"+s
+anchor="\t\tconst Uint32 idleStartTick = SDL_GetTicks();"
+assert s.count(anchor)==1
+s=s.replace(anchor,"\t\t#ifdef __EMSCRIPTEN__\n\t\tEM_ASM({ if (Module['t01TitleReady']) Module['t01TitleReady'](); });\n\t\t#endif\n"+anchor)
+anchor="level_loop:\n"
+assert s.count(anchor)==1
+s=s.replace(anchor,anchor+"\n#ifdef __EMSCRIPTEN__\n\tEM_ASM({ if (Module['t01LevelTick']) Module['t01LevelTick'](); });\n#endif\n")
+p.write_text(s)
