@@ -53,7 +53,7 @@ PORT="$WORK/emsdk/upstream/emscripten/tools/ports/sdl2.py"
 grep -F "VERSION = '2.32.10'" "$PORT"
 grep -F "$SDL_HASH" "$PORT"
 mkdir "$OUT/site"
-cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$OUT/site/"
+cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$ROOT/save.mjs" "$ROOT/input.mjs" "$ROOT/offline.mjs" "$ROOT/game.webmanifest" "$ROOT/game-icon.svg" "$OUT/site/"
 cp "$WORK/engine/COPYING" "$OUT/site/COPYING"
 echo "engine=$ENGINE tree=$ENGINE_TREE sdk=$SDK release=$SDK_RELEASE"
 cd "$WORK/engine"
@@ -66,7 +66,7 @@ emcc src/*.c "$ROOT/probe.c" -I src \
   -sEXIT_RUNTIME=0 -sMODULARIZE=1 -sEXPORT_NAME=createT01Engine \
   -sENVIRONMENT=web -sINVOKE_RUN=0 \
   -sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,callMain,ccall \
-  -sEXPORTED_FUNCTIONS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key \
+  -sEXPORTED_FUNCTIONS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key,_t01_save_valid \
   -o "$OUT/site/engine.js"
 test -s "$OUT/site/engine.js"
 test -s "$OUT/site/engine.wasm"
@@ -77,4 +77,5 @@ for name in ['engine.js','engine.wasm']:
     b=(pathlib.Path(sys.argv[1])/name).read_bytes()
     print(name,len(b),hashlib.sha256(b).hexdigest())
 PY
+python3 "$ROOT/package.py" "$OUT"
 echo "T01A ENGINE BUILD PASS (data-free, not published)"

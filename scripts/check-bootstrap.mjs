@@ -8,7 +8,8 @@ const allowed = new Set([
   'scripts/check-bootstrap.mjs', 'tests/bootstrap.test.mjs',
   "docs/.nojekyll", "docs/index.html", "docs/lab/index.html", "docs/lab/style.css", "docs/lab/core.mjs", "docs/lab/app.mjs", "docs/lab/worker.mjs", "docs/lab/sw.js", "docs/lab/manifest.webmanifest", "docs/lab/icon.svg", "tests/lab.test.mjs", "scripts/browser-smoke.mjs",
   "experiments/t01/README.md", "experiments/t01/build.sh", "experiments/t01/probe.c", "experiments/t01/index.html", "experiments/t01/probe.mjs", "experiments/t01/smoke.mjs",
-  "experiments/t01/import.mjs", "experiments/t01/patch-engine.py", "experiments/t01/play.html", "experiments/t01/play.mjs", "experiments/t01/real-smoke.mjs", "tests/t01-import.test.mjs"
+  "experiments/t01/import.mjs", "experiments/t01/patch-engine.py", "experiments/t01/play.html", "experiments/t01/play.mjs", "experiments/t01/real-smoke.mjs", "tests/t01-import.test.mjs",
+  "experiments/t01/save.mjs", "experiments/t01/input.mjs", "experiments/t01/offline.mjs", "experiments/t01/game.webmanifest", "experiments/t01/game-icon.svg", "experiments/t01/game-sw.template.js", "experiments/t01/package.py", "tests/t01-mobile.test.mjs"
 ]);
 
 export function checkBootstrap(registry, paths) {
