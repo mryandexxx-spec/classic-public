@@ -55,19 +55,10 @@ grep -F "$SDL_HASH" "$PORT"
 mkdir "$OUT/site"
 cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$ROOT/save.mjs" "$ROOT/input.mjs" "$ROOT/offline.mjs" "$ROOT/game.webmanifest" "$ROOT/game-icon.svg" "$OUT/site/"
 cp "$WORK/engine/COPYING" "$OUT/site/COPYING"
+cp "$ROOT/NOTICES.md" "$ROOT/licenses/LGPL-2.1.txt" "$OUT/site/"
 echo "engine=$ENGINE tree=$ENGINE_TREE sdk=$SDK release=$SDK_RELEASE"
-cd "$WORK/engine"
-emcc src/*.c "$ROOT/probe.c" -I src \
-  -DTARGET_UNIX -DNDEBUG -DTYRIAN_DIR='"/data"' \
-  -std=gnu11 -Wno-implicit-function-declaration -O2 \
-  -sUSE_SDL=2 -sASYNCIFY=1 -sASYNCIFY_STACK_SIZE=262144 \
-  -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=268435456 \
-  -sSTACK_SIZE=1048576 -sFORCE_FILESYSTEM=1 -lidbfs.js \
-  -sEXIT_RUNTIME=0 -sMODULARIZE=1 -sEXPORT_NAME=createT01Engine \
-  -sENVIRONMENT=web -sINVOKE_RUN=0 \
-  -sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,callMain,ccall \
-  -sEXPORTED_FUNCTIONS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key,_t01_save_valid \
-  -o "$OUT/site/engine.js"
+export EM_PORTS="$WORK/ports"
+bash "$ROOT/compile.sh" "$WORK/engine" "$ROOT" "$OUT/site"
 test -s "$OUT/site/engine.js"
 test -s "$OUT/site/engine.wasm"
 test ! -e "$OUT/site/engine.data"
@@ -78,4 +69,19 @@ for name in ['engine.js','engine.wasm']:
     print(name,len(b),hashlib.sha256(b).hexdigest())
 PY
 python3 "$ROOT/package.py" "$OUT"
+python3 "$ROOT/source-kit.py" "$WORK/engine" "$ROOT" "$WORK/emsdk/upstream/emscripten" "$EM_PORTS" "$OUT"
+# Demonstrate relink using the actual extracted source bundle, not the
+# original checkout. Only a separate test copy of OPL is changed.
+mkdir "$WORK/relink"
+tar -xzf "$OUT/engine-source.tar.gz" -C "$WORK/relink"
+printf '\nint classic_relink_marker(void) { return 2402; }\n' >> "$WORK/relink/source-kit/engine/src/opl.c"
+CLASSIC_RELINK_TEST=1 bash "$WORK/relink/source-kit/rebuild.sh" "$OUT/relinked"
+node --input-type=module - "$OUT/site/engine.wasm" "$OUT/relinked/site/engine.wasm" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const [a,b]=process.argv.slice(2).map(p=>readFileSync(p));
+if(createHash('sha256').update(a).digest('hex')===createHash('sha256').update(b).digest('hex'))throw Error('relink did not change binary');
+if(!WebAssembly.validate(b))throw Error('relinked wasm invalid');
+console.log('T01C modified OPL source-kit relink PASS',b.length);
+JS
 echo "T01A ENGINE BUILD PASS (data-free, not published)"
