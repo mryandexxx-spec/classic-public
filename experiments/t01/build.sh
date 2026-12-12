@@ -32,6 +32,7 @@ fi
 mkdir "$WORK/engine"
 git -C "$WORK/engine-git" archive FETCH_HEAD src COPYING | tar -xf - -C "$WORK/engine"
 test ! -e "$WORK/engine/data"
+python3 "$ROOT/patch-engine.py" "$WORK/engine"
 fetch_pin "$WORK/emsdk" https://github.com/emscripten-core/emsdk.git "$SDK"
 git -C "$WORK/emsdk" checkout -q --detach FETCH_HEAD
 python3 - "$WORK/emsdk/emscripten-releases-tags.json" "$SDK_VERSION" "$SDK_RELEASE" <<'PY'
@@ -52,7 +53,7 @@ PORT="$WORK/emsdk/upstream/emscripten/tools/ports/sdl2.py"
 grep -F "VERSION = '2.32.10'" "$PORT"
 grep -F "$SDL_HASH" "$PORT"
 mkdir "$OUT/site"
-cp "$ROOT/index.html" "$ROOT/probe.mjs" "$OUT/site/"
+cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$OUT/site/"
 cp "$WORK/engine/COPYING" "$OUT/site/COPYING"
 echo "engine=$ENGINE tree=$ENGINE_TREE sdk=$SDK release=$SDK_RELEASE"
 cd "$WORK/engine"
@@ -65,7 +66,7 @@ emcc src/*.c "$ROOT/probe.c" -I src \
   -sEXIT_RUNTIME=0 -sMODULARIZE=1 -sEXPORT_NAME=createT01Engine \
   -sENVIRONMENT=web -sINVOKE_RUN=0 \
   -sEXPORTED_RUNTIME_METHODS=FS,HEAPU8,callMain,ccall \
-  -sEXPORTED_FUNCTIONS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask \
+  -sEXPORTED_FUNCTIONS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key \
   -o "$OUT/site/engine.js"
 test -s "$OUT/site/engine.js"
 test -s "$OUT/site/engine.wasm"

@@ -34,3 +34,7 @@ long sessions, save compatibility, device performance, or original asset rights.
 The test records source/compiler revision and output size. Never serve the
 synthetic fixture as a playable Tyrian release. Next: legal local acquisition,
 data importer, actual gameplay, save/restore, mobile controls and release gate.
+
+## T01B
+
+Local original archive importer and real engine launch experiment. The user selects the exact official Tyrian 2.1 ZIP; SHA-256 pin is independently advertised by the Grab3D source manifest. Strict ZIP bounds, names, CRC, version and selected data only; no executable, episode five, upload, hosted archive, or original data in build. IndexedDB archive separate from the patched game save mount. The real smoke acquires the freeware ZIP in the transient runner, verifies hash, uses the browser file picker and reload, selects Demo through actual input, observes real level loop and changing engine frames. No screenshot or artifact. The playable page is generated only in the temporary build output: public binary/source/notices/relink gate is still required. Basic directional touch controls are provisional, not approved mobile UX. Audio in real smoke disabled; real sound, gameplay controls, saving/export, offline PWA, performance, device acceptance remain separate.

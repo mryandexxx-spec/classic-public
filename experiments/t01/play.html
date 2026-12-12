@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CLASSIC / Tyrian T01B</title><style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#080b13;color:#e8eefb;font:16px system-ui}#canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;background:black}#setup{position:fixed;inset:0;overflow:auto;padding:max(20px,env(safe-area-inset-top)) 20px 20px;background:#111b2b;z-index:3;display:flex;flex-direction:column;justify-content:center;gap:12px}#setup[hidden],#controls[hidden]{display:none}button,input{font:inherit}button{min-height:44px;background:#253b58;color:white;border:1px solid #6b819d;border-radius:10px;padding:8px;touch-action:none}button:disabled{opacity:.5}a{color:#8ebdff}#controls{position:fixed;inset:0;pointer-events:none;z-index:2;user-select:none;-webkit-user-select:none;touch-action:none}.pad,.acts{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));display:grid;gap:6px;pointer-events:auto}.pad{left:max(10px,env(safe-area-inset-left));grid-template-columns:repeat(3,46px)}.acts{right:max(10px,env(safe-area-inset-right));grid-template-columns:repeat(2,56px)}#controls button{background:#1b2b42cc;min-height:46px}.pad .up{grid-column:2}.pad .left{grid-column:1}.pad .down{grid-column:2}.pad .right{grid-column:3}#error{position:fixed;left:8px;right:8px;top:max(8px,env(safe-area-inset-top));z-index:4;color:#fff;background:#832e3a;padding:10px}
+</style></head><body>
+<canvas id="canvas" width="320" height="200"></canvas>
+<section id="setup"><small>CLASSIC-LAB / T01B · локальный эксперимент</small><h1>Tyrian 2.1</h1>
+<p>Движок OpenTyrian. Оригинальные данные не входят в сборку. Выбери официальный ZIP; он сохраняется только на этом устройстве.</p>
+<a href="https://camanis.net/tyrian/tyrian21.zip" target="_blank" rel="noopener">Получить бесплатный оригинал</a>
+<input type="file" id="archive" accept=".zip,application/zip"><button id="start" disabled>Играть</button><div id="status" role="status">Загрузка…</div>
+<small>Оригинал: Eclipse Software / Epic MegaGames. Графика Daniel Cook, музыка Alexander Brandon. Неофициальный эксперимент на GPL-движке.</small></section>
+<div id="controls" hidden><div class="pad"><button class="up" data-key="82" aria-label="Вверх">↑</button><button class="left" data-key="80" aria-label="Влево">←</button><button class="down" data-key="81" aria-label="Вниз">↓</button><button class="right" data-key="79" aria-label="Вправо">→</button></div><div class="acts"><button data-key="40">OK</button><button data-key="41">ESC</button><button data-key="44">FIRE</button><button data-key="19">Ⅱ</button></div></div>
+<div id="error" hidden></div><script src="./engine.js"></script><script type="module" src="./play.mjs"></script>
+</body></html>

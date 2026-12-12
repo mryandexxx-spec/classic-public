@@ -22,7 +22,7 @@ jobs:
         run: |
           node --version
           node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
-          node --test tests/bootstrap.test.mjs tests/lab.test.mjs
+          node --test tests/bootstrap.test.mjs tests/lab.test.mjs tests/t01-import.test.mjs
       - name: Inspect tracked inventory
         run: node scripts/check-bootstrap.mjs
       - name: Actual browser smoke (runner Chrome)
@@ -45,3 +45,11 @@ jobs:
         run: |
           google-chrome --version
           timeout 75s node experiments/t01/smoke.mjs "$RUNNER_TEMP/t01/site"
+
+      - name: Real original game smoke (transient licensed acquisition, no artifacts)
+        run: |
+          mkdir -p "$RUNNER_TEMP/t01-original"
+          trap 'rm -rf "$RUNNER_TEMP/t01-original"' EXIT
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 45 --max-filesize 16777216 -o "$RUNNER_TEMP/t01-original/tyrian21.zip" https://camanis.net/tyrian/tyrian21.zip
+          echo "7790d09a2a3addcd33c66ef063d5900eb81cc9c342f4807eb8356364dd1d9277  $RUNNER_TEMP/t01-original/tyrian21.zip" | sha256sum --check
+          timeout 110s node experiments/t01/real-smoke.mjs "$RUNNER_TEMP/t01/site" "$RUNNER_TEMP/t01-original/tyrian21.zip"
