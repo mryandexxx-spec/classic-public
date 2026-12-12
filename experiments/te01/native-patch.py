@@ -620,6 +620,10 @@ p=root/"src/helptext.c";s=p.read_text()
 a=s.index("void JE_loadHelpText(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
 assert part.count("read_encrypted_pascal_string(")==34,part.count("read_encrypted_pascal_string(")
 part=part.replace("read_encrypted_pascal_string(","te_l10n_read(")
+# specialName contains actual secret keyboard sequences, not display labels.
+anchor="te_l10n_read(specialName[i], sizeof(specialName[i]), f);"
+assert part.count(anchor)==1
+part=part.replace(anchor,"read_encrypted_pascal_string(specialName[i], sizeof(specialName[i]), f);")
 s=s[:a]+part+s[b:]
 a=s.index("static void te_ru_labels(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
 import re
@@ -826,3 +830,17 @@ for line in s.splitlines():
     updated=updated.replace(", saveFile->levelName);",', te_l10n_display(saveFile->levelName,"level"));')
     if updated!=line: s=s.replace(line,updated)
 p.write_text(s)
+
+# Credits: the first byte selects the original color. "." is a blank marker.
+# Keep the original marker even if the JS pack parser were bypassed.
+replace("src/mainint.c",
+    'read_encrypted_pascal_string(credstr[lines], sizeof(credstr[lines]), f);',
+    r'''read_encrypted_pascal_string(credstr[lines], sizeof(credstr[lines]), f);
+        if(credstr[lines][0] && strcmp(credstr[lines],".")!=0) {
+            char localized[sizeof *credstr];
+            SDL_strlcpy(localized,credstr[lines],sizeof localized);
+            if(te_l10n_apply(localized,sizeof localized,"credits") &&
+                localized[0]==credstr[lines][0] &&
+                JE_textWidth(localized+1,SMALL_FONT_SHAPES)<=214)
+                SDL_strlcpy(credstr[lines],localized,sizeof *credstr);
+        }''',1)

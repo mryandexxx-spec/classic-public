@@ -22,3 +22,5 @@ Classic unchanged. Enhanced has explicit update state and check/install action b
 ## L10N technical candidate — NOT a completed localization
 
 Native original ship descriptions restored with a separate factual stats panel. Both Cyrillic cases, local exact-source translation pack, local text catalogue and import/export are in development. No original text or translated corpus is bundled. The catalogue and runtime hooks require actual archive/coverage and visual verification. Credits, remaining hardcoded/embedded text and end-to-end narrative coverage are not yet qualified. Do not merge or publish this as a complete localization until the full content and rights gates pass.
+
+Exact archive audit: secretName entries are original secret input controls and are never translated; Q ends after nine hints; numeric ship inventory rows are not narrative; original credits color byte and blank marker are invariant. The catalogue counts real translatable candidates separately. HUD item names map from exact local padded names with an unambiguous trimmed alias. Credits width fallback still requires final content/layout qualification.

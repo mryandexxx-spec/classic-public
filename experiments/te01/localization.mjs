@@ -7,8 +7,11 @@ const UPPER='АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁ'
 const LOWER='абвгдежзийклмнопрстуфхцчшщъыьэюяё';
 const codes=[...Array.from({length:33},(_,i)=>192+i),...Array.from({length:23},(_,i)=>169+i),...Array.from({length:10},(_,i)=>225+i)];
 const letters=new Map(Array.from(UPPER+LOWER,(c,i)=>[c,codes[i]]));
-const kinds=new Set(['hdt','cube','story','item','level']);
-const limits={hdt:255,cube:255,story:60,item:30,level:9};
+const kinds=new Set(['hdt','cube','story','item','level','credits']);
+const limits={hdt:255,cube:255,story:60,item:30,level:9,credits:65};
+// Original script inventory and secret input tokens are not localizable.
+const secretCodes=new Set(['STEALTH','STORMWIND','TECHNO','ENEMY','WEIRD','UNKNOWN','NORTSHIPZ','DESTRUCT','ENGAGE']);
+const itemRecord=s=>/^\s*(?:Ship|WeapF|WeapR|Power|Engine|Opt1|Opt2|Armor|Shield)\s*(?:\d+\s*)*$/.test(s);
 const requireOk=(v,msg)=>{if(!v)throw Error(msg)};
 const hex=a=>Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');
 const bytes=h=>Uint8Array.from(h.match(/../g)||[],x=>parseInt(x,16));
@@ -34,6 +37,9 @@ export function parseLanguagePack(raw,catalogue=null){
   const map=new Map(),seen=new Set(),allowed=catalogue?new Map(catalogue.entries.map(e=>[key(e.kind,e.source),e])):null;
   for(const e of p.entries){
     requireOk(e&&kinds.has(e.kind)&&typeof e.source==='string'&&/^(?:[0-9a-f]{2}){1,255}$/.test(e.source)&&typeof e.translation==='string','Некорректная запись перевода');
+    const original=ascii(bytes(e.source));
+    requireOk(!(e.kind==='hdt'&&secretCodes.has(original))&&!(e.kind==='story'&&itemRecord(original))&&!(e.kind==='credits'&&original==='.'),'Служебная запись не переводится');
+    if(e.kind==='credits'&&e.translation)requireOk(e.translation[0]===original[0],'Изменена цветовая метка титров');
     const k=key(e.kind,e.source);
     requireOk(!seen.has(k)&&(!allowed||allowed.has(k)),'Повтор или неизвестный исходный текст');seen.add(k);
     if(!e.translation)continue;
@@ -75,7 +81,7 @@ function allRecords(data){
 }
 export function buildCatalogue(files){
   requireOk(files instanceof Map,'Оригинал не загружен');
-  const entries=new Map(),counts={hdt:0,cube:0,story:0,item:0,level:0},inventory={hdt:0,cubes:0,levels:0,itemTables:0};let unclassified=0;
+  const entries=new Map(),counts={hdt:0,cube:0,story:0,item:0,level:0,credits:0},inventory={hdt:0,cubes:0,levels:0,itemTables:0,credits:0,secretCodes:0,scriptRows:0,creditSentinels:0};let unclassified=0;
   function add(kind,value,ref,maxBytes){
     if(!value.length||!ascii(value).trim())return;
     const source=hex(value),k=key(kind,source);
@@ -94,6 +100,7 @@ export function buildCatalogue(files){
     for(let i=0;i<count;i++){
       const r=pascalRecord(hdt,pos,items);pos=r.next;
       requireOk(r.value.length<=cap,'Ёмкость исходной таблицы '+group);
+      if(group==='special'){inventory.secretCodes++;continue}
       add('hdt',r.value,'tyrian.hdt:'+group+':'+i,cap);inventory.hdt++;
     }
     if(g<groups.length-1)pos=pascalRecord(hdt,pos,items).next;
@@ -108,17 +115,18 @@ export function buildCatalogue(files){
       add('cube',r.value,name+':'+cube+':'+field,cap);field++;inventory.cubes++;
     }
     const lname='levels'+ep+'.dat',script=allRecords(file(lname));
-    let mode='';
+    let mode='',remainingHints=0;
     for(const r of script){
       const a=r.value,s=ascii(a);
       if(s.startsWith('*')){mode='';continue}
       if(s.startsWith(']')){
-        mode=s[1]==='W'?'W':s[1]==='Q'?'Q':'';
+        mode=s[1]==='W'?'W':s[1]==='Q'?'Q':'';remainingHints=mode==='Q'?9:0;
         if(s[1]==='L'&&a.length>=22)add('level',a.slice(13,22),lname+':'+r.offset+':level',9);
         continue;
       }
-      if(s.startsWith('#')){if(mode==='W')mode='';continue}
+      if(s.startsWith('#')){if(mode==='W'||mode==='Q'&&--remainingHints===0)mode='';continue}
       if(mode==='W'||mode==='Q'){add('story',a,lname+':'+r.offset,60);inventory.levels++}
+      else if(itemRecord(s))inventory.scriptRows++;
       else if(s.trim()&&/[A-Za-z]/.test(s))unclassified++;
     }
   }
@@ -137,13 +145,24 @@ export function buildCatalogue(files){
   const lvl=file('tyrian4.lvl'),lv=new DataView(lvl.buffer,lvl.byteOffset,lvl.byteLength),n=lv.getUint16(0,true);
   requireOk(n>0&&2+n*4<=lvl.length,'Граница таблицы уровней');
   itemNames(lvl,lv.getInt32(2+(n-1)*4,true),'tyrian4.lvl');
+  for(const [i,r] of allRecords(file('tyrian.cdt')).entries()){
+    inventory.credits++;
+    if(ascii(r.value)==='.') {inventory.creditSentinels++;continue}
+    add('credits',r.value,'tyrian.cdt:'+i,65);
+  }
   return {schema:1,archiveSha256:ARCHIVE_SHA,entries:[...entries.values()],counts,inventory,unclassified};
 }
 export function createLocalizer({report,storage,lock,unlock,canEdit}){
   const $=id=>document.getElementById(id);
-  let map=new Map(),catalogue=null,raw=null;
+  let map=new Map(),catalogue=null,raw=null,nameAliases=new Map();
   const stats=report.localization={catalogue:null,packEntries:0,matched:0,hits:{},misses:{},rejects:0,complete:false};
   const paint=()=>{
+    nameAliases=new Map();
+    for(const [k,v] of map)if(k.startsWith('item:')){
+      const name=ascii(bytes(k.slice(5))).trim(),previous=nameAliases.get(name);
+      if(previous===undefined)nameAliases.set(name,v.text);
+      else if(previous!==v.text)nameAliases.set(name,null);
+    }
     stats.packEntries=map.size;
     stats.matched=catalogue?catalogue.entries.filter(e=>map.has(key(e.kind,e.source))).length:0;
     $('localeStatus').textContent=map.size
@@ -188,6 +207,6 @@ export function createLocalizer({report,storage,lock,unlock,canEdit}){
     stats.hits[kind]=(stats.hits[kind]||0)+1;return value.encoded;
   },translateName(name){
     if(typeof name!=='string'||Array.from(name).some(c=>c.charCodeAt(0)>255))return name;
-    return map.get(key('item',hex(Uint8Array.from(name,c=>c.charCodeAt(0)))))?.text||name;
+    return map.get(key('item',hex(Uint8Array.from(name,c=>c.charCodeAt(0)))))?.text||nameAliases.get(name.trim())||name;
   },reject(){stats.rejects++}};
 }

@@ -64,3 +64,12 @@ test('encrypted Pascal catalogue record reads exact bounded text',()=>{
  const r=pascalRecord(encrypted,0);assert.deepEqual(r.value,plain);assert.equal(r.next,encrypted.length);
  assert.throws(()=>pascalRecord(encrypted.slice(0,-1),0));
 });
+
+test('local translation cannot alter secret keyboard codes, script inventory, or credit color controls',()=>{
+ const make=(kind,source,translation)=>JSON.stringify({schema:1,archiveSha256:ARCHIVE_SHA,entries:[{kind,source:Buffer.from(source,'latin1').toString('hex'),translation}]});
+ assert.throws(()=>parseLanguagePack(make('hdt','STEALTH','СКРЫТНОСТЬ')),/Служебная/);
+ assert.throws(()=>parseLanguagePack(make('story',' Ship   1 2 3','Корабль')),/Служебная/);
+ assert.throws(()=>parseLanguagePack(make('credits','.','Точка')),/Служебная/);
+ assert.throws(()=>parseLanguagePack(make('credits','PProgramming','DПрограммирование')),/цветовая/);
+ assert.equal(parseLanguagePack(make('credits','PProgramming','PПрограммирование')).size,1);
+});
