@@ -12,3 +12,6 @@ Russian labels are copied into selected native menu arrays in memory at engine s
 
 ## E1.3 expanded native functional UI
 Native settings, graphics/sound, hangar/upgrade categories, shop prices/options, keyboard labels, navigation, functional status and pickup messages use local Russian label adaptation and the original renderer. Engine action indices, settings identifiers, original equipment names, narrative, save format and Classic remain untouched. Candidate test retains the prior arcade/offline/English/isolation path and additionally exercises the original title settings and actual campaign hangar. No publication until an exact separately qualified source-complete release.
+
+## E1.3-R1 visual repair
+Native Cyrillic palette-safe brightness, actual reference capital metrics and per-glyph raster checks on three font tables (11 brightness values), shorter cube labels and separated ownership icon/name, pixel-width fitting, Russian shop hints and quit explanation, real engine-derived ship armor/base cost on the Russian ship information screen. Original descriptions remain available in English mode. No purchase/selection/save rules or original assets changed. Real browser smoke covers ship information and quit/cancel in addition to the earlier campaign and settings paths; physical visual acceptance still required.

@@ -36,3 +36,7 @@ test('expanded native panels and messages retain explicit positive glyph evidenc
  const draws={};for(const name of ['settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','message','pause'])assert.equal(recordNativeDraw(draws,name,3),true);
  assert.equal(Object.keys(draws).length,12);assert.equal(recordNativeDraw(draws,'equipment',0),false);assert.equal(draws.equipment,3);
 });
+
+test('ship information and quit dialog require actual positive raster evidence',()=>{
+ const draws={};assert.equal(recordNativeDraw(draws,'ship-info',7),true);assert.equal(recordNativeDraw(draws,'quit-dialog',9),true);assert.equal(recordNativeDraw(draws,'quit-dialog',0),false);assert.deepEqual(draws,{'ship-info':7,'quit-dialog':9});
+});
