@@ -34,5 +34,13 @@
     "tag": "classic-tyrian-enhanced-e1",
     "asset": "te01-e1-qualified.zip"
   },
-  "classicTree": "abafa561de0c3859b942906a6f70aa94e0c48c10"
+  "classicTree": "abafa561de0c3859b942906a6f70aa94e0c48c10",
+  "r3": {
+    "id": 16604995992,
+    "archiveBytes": 7284608,
+    "sha256": "e211865184386d4ccef30fdee967cf6c2bad9917790662ca8cd67e7aca8d3595",
+    "tag": "classic-tyrian-r3",
+    "asset": "classic-r3-qualified.zip",
+    "merged": "e94a6063c1c83c9713bc5c4191fe711a98622bc5"
+  }
 }
