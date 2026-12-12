@@ -8,6 +8,7 @@ import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
+const nativeRU=process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=nativeRU?'TE01-e1.1':'TE01-e1';
 const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
 const server=createServer((req,res)=>{try{
@@ -42,9 +43,14 @@ try{
  const importGame=async()=>{await choose();return wait('ready original and SW',r=>r.phase==='ready'&&r.archive?.count===69&&r.offline==='ready')};
  const play=async(russian)=>{
    await tap('#start');await menu('title');
-   if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
-   const select=async(i,x,y)=>russian?tap('#teMenu button[data-menu-index="'+i+'"]'):gameTap(x,y);
-   await select(0,160,110);await menu('gameplay');await select(1,160,83);await menu('episode');await select(0,80,56);await menu('difficulty');await select(1,160,83);
+   const nativeMenu=async name=>{await menu(name);if(russian&&nativeRU)await wait('actual Cyrillic glyph draw '+name,r=>r.menu===name&&r.enhanced.nativeText.language==='ru'&&r.enhanced.nativeText.draws[name]>0)};
+   if(russian&&nativeRU){
+     await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===33));
+     assert.equal(await ev('document.querySelector("#teMenu")===null'),true);
+     await nativeMenu('title');
+   }else if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
+   const select=async(i,x,y)=>russian&&!nativeRU?tap('#teMenu button[data-menu-index="'+i+'"]'):gameTap(x,y);
+   await select(0,160,110);await nativeMenu('gameplay');await select(1,160,83);await nativeMenu('episode');await select(0,nativeRU&&russian?40:80,56);await nativeMenu('difficulty');await select(1,160,83);
    let live;
    for(let i=0;i<60;i++){const r=await get();if(r?.phase==='error'||r?.saveError)throw Error(JSON.stringify(r));if(r?.live&&r.levelTicks>=4){live=r;break}if(r?.menu==='intermission'||r?.menu==='shop')await tap('[data-key="40"]');await sleep(350)}
    assert.ok(live,'native level not reached '+JSON.stringify(await get()));
@@ -56,7 +62,7 @@ try{
  await send('Emulation.setDeviceMetricsOverride',{width:852,height:393,deviceScaleFactor:1,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
  await nav('tyrian','T01C-r4');await wait('Classic initially empty',r=>r.phase==='needs-data');await importGame();const classicLive=await play(false);const classicBackup=await backup();
  assert.equal(JSON.parse(classicBackup).edition,'classic');const classicRevision=classicLive.checkpoint.revision,classicDigest=classicLive.checkpoint.digest;
- await nav('tyrian-enhanced','TE01-e1');await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
+ await nav('tyrian-enhanced',enhancedBuild);await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
  assert.equal(await reject(classicBackup),true);
  await play(true);
  const h=await wait('real Enhanced cockpit',r=>r.live&&r.enhanced.hud?.active&&r.enhanced.equipment.ship&&r.enhanced.equipment.weapons[0]);
@@ -74,9 +80,15 @@ try{
  const records=await ev("(async()=>{const m=await import('./enhanced.mjs');return m.listFlights(localStorage)})()");assert.equal(records.filter(x=>x.id===stopped.launch).length,1);assert.ok(records.find(x=>x.id===stopped.launch).assistedVolleys>0);
  const enhancedBackup=await backup();assert.equal(JSON.parse(enhancedBackup).edition,'enhanced');
  console.log('TE01 native autofire, pause and idempotent local records PASS',JSON.stringify({shots:shot.enhanced.assistShots,activeMs:stopped.enhanced.session.activeMs}));
+ if(nativeRU){
+   assert.ok(stopped.enhanced.nativeText.draws.title>0&&stopped.enhanced.nativeText.draws.gameplay>0&&stopped.enhanced.nativeText.draws.episode>0&&stopped.enhanced.nativeText.draws.difficulty>0);
+   await ev('(()=>{const e=document.querySelector("#teLanguage");e.value="original";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+   await wait('original preference stored',r=>r.enhanced.preferences.language==='original');
+ }
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
- await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build==='TE01-e1'&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
+ await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
  assert.equal(cold.checkpoint.digest,stopped.checkpoint.digest);assert.equal(cold.enhanced.preferences.auto,true);
+ if(nativeRU){assert.equal(cold.enhanced.preferences.language,'original');await tap('#start');await menu('title');const english=await wait('original language after cold restart',r=>r.menu==='title'&&r.enhanced.nativeText.language==='original');assert.deepEqual(english.enhanced.nativeText.fonts,{});assert.deepEqual(english.enhanced.nativeText.draws,{});console.log('TE01 native Cyrillic glyph rendering, original touch menus and offline English fallback PASS')}
  await nav('tyrian','T01C-r4');const old=await wait('Classic separate cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
  assert.equal(old.checkpoint.revision,classicRevision);assert.equal(old.checkpoint.digest,classicDigest);assert.equal(await reject(enhancedBackup),true);
  const scopes=await ev("(async()=>{const r=await navigator.serviceWorker.getRegistrations();return r.map(x=>new URL(x.scope).pathname).sort()})()");
