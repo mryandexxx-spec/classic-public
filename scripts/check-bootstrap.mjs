@@ -11,7 +11,7 @@ const allowed = new Set([
   "experiments/t01/import.mjs", "experiments/t01/patch-engine.py", "experiments/t01/play.html", "experiments/t01/play.mjs", "experiments/t01/real-smoke.mjs", "tests/t01-import.test.mjs",
   "experiments/t01/save.mjs", "experiments/t01/input.mjs", "experiments/t01/offline.mjs", "experiments/t01/game.webmanifest", "experiments/t01/game-icon.svg", "experiments/t01/game-sw.template.js", "experiments/t01/package.py", "tests/t01-mobile.test.mjs",
   "experiments/t01/licenses/LGPL-2.1.txt", "experiments/t01/NOTICES.md", "experiments/t01/compile.sh", "experiments/t01/rebuild.sh", "experiments/t01/source-kit.py",
-  "experiments/t01/release-policy.json", "experiments/t01/sources.html", "experiments/t01/release.py", "tests/t01-release.test.py", ".github/workflows/publish-t01.yml", "experiments/t01/mobile-ui.mjs", "experiments/t01/mobile.css"
+  "experiments/t01/release-policy.json", "experiments/t01/sources.html", "experiments/t01/release.py", "tests/t01-release.test.py", ".github/workflows/publish-t01.yml", "experiments/t01/mobile-ui.mjs", "experiments/t01/mobile.css", "experiments/te01/enhanced.mjs", "experiments/te01/enhanced.css", "experiments/te01/native-patch.py", "experiments/te01/prepare.py", "experiments/te01/verify-tail.py", "experiments/te01/README.md", "experiments/te01/browser-smoke.mjs", "tests/te01.test.mjs"
 ]);
 
 export function checkBootstrap(registry, paths) {

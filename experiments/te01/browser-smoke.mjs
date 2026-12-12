@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// One actual browser profile, two sibling PWA scopes, one active game at a time.
+// The original ZIP is never served or uploaded.
+import {createServer} from 'node:http';
+import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {resolve,join,extname} from 'node:path';
+import {spawn} from 'node:child_process';
+import assert from 'node:assert/strict';
+const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
+const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
+const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
+const server=createServer((req,res)=>{try{
+ const path=new URL(req.url,'http://127.0.0.1').pathname,m=path.match(/^\/(tyrian|tyrian-enhanced)(\/.*)$/);
+ if(!m||!allowed.has(m[2])){res.writeHead(404);res.end();return}
+ const root=m[1]==='tyrian'?classic:enhanced;
+ res.writeHead(200,{'Content-Type':mime[extname(m[2])]||'text/plain','Cache-Control':'no-store'});res.end(readFileSync(join(root,m[2].slice(1))));
+}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
+const profile=mkdtempSync(join(tmpdir(),'te01-'));let chrome,ws;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,ms=20000){const t=Date.now()+ms;while(Date.now()<t){const x=await fn();if(x)return x;await sleep(100)}throw Error('timeout')}
+try{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+ const url=e=>origin+'/'+e+'/play.html?smoke=1';
+ chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-features=BackForwardCache','--mute-audio','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=852,500','about:blank'],{stdio:'ignore'});
+ const port=await until(()=>{try{return readFileSync(join(profile,'DevToolsActivePort'),'utf8').split('\n')[0]}catch{return null}});
+ const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();ws=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
+ await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true})});
+ let id=0;const waiting=new Map(),exceptions=[];
+ ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id&&waiting.has(m.id)){const f=waiting.get(m.id);waiting.delete(m.id);m.error?f.no(Error(m.error.message)):f.ok(m.result)}if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.text)});
+ const send=(method,params={})=>new Promise((ok,no)=>{const n=++id;waiting.set(n,{ok,no});ws.send(JSON.stringify({id:n,method,params}))});
+ const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value};
+ const get=()=>ev('globalThis.t01Game||null');
+ const wait=async(label,check,ms=25000)=>{try{return await until(async()=>{const r=await get();if(r?.phase==='error'||r?.saveError)throw Error(JSON.stringify(r));return r&&check(r)?r:null},ms)}catch(e){throw Error(label+': '+e.message+'; '+JSON.stringify(await get()))}};
+ const choose=async()=>{const {root}=await send('DOM.getDocument');const {nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:'#archive'});await send('DOM.setFileInputFiles',{nodeId,files:[archive]})};
+ const point=async(selector,dx=0,dy=0)=>ev('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');if(e.closest("#settingsPanel,#setup,#teMenu"))e.scrollIntoView({block:"center",inline:"nearest"});const r=e.getBoundingClientRect();return {x:r.x+r.width/2+('+dx+')*r.width/2,y:r.y+r.height/2+('+dy+')*r.height/2}})()');
+ const tapPoint=async p=>{await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...p,id:1,radiusX:2,radiusY:2}]});await sleep(70);await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})};
+ const tap=async selector=>tapPoint(await point(selector));
+ const gameTap=async(x,y)=>tapPoint(await point('#screenTouch',x/160-1,y/100-1));
+ const menu=name=>wait('menu '+name,r=>r.menu===name);
+ const nav=async(e,build)=>{await send('Page.navigate',{url:url(e)});await wait('new '+build,r=>r.build===build&&['ready','needs-data'].includes(r.phase))};
+ const importGame=async()=>{await choose();return wait('ready original and SW',r=>r.phase==='ready'&&r.archive?.count===69&&r.offline==='ready')};
+ const play=async(russian)=>{
+   await tap('#start');await menu('title');
+   if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
+   const select=async(i,x,y)=>russian?tap('#teMenu button[data-menu-index="'+i+'"]'):gameTap(x,y);
+   await select(0,160,110);await menu('gameplay');await select(1,160,83);await menu('episode');await select(0,80,56);await menu('difficulty');await select(1,160,83);
+   let live;
+   for(let i=0;i<60;i++){const r=await get();if(r?.phase==='error'||r?.saveError)throw Error(JSON.stringify(r));if(r?.live&&r.levelTicks>=4){live=r;break}if(r?.menu==='intermission'||r?.menu==='shop')await tap('[data-key="40"]');await sleep(350)}
+   assert.ok(live,'native level not reached '+JSON.stringify(await get()));
+   return wait('native checkpoint',r=>r.live&&r.checkpoint.revision>0&&r.nativeSaved?.slot===11);
+ };
+ const backup=()=>ev("(async()=>{const m=await import('./save.mjs');const s=await m.readCheckpoints();return m.encodeBackup(s.files['tyrian.sav'])})()");
+ const reject=async raw=>ev("(async()=>{const m=await import('./save.mjs');try{await m.decodeBackup("+JSON.stringify(raw)+");return false}catch(e){return /incompatible backup/.test(e.message)}})()");
+ await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Network.enable');
+ await send('Emulation.setDeviceMetricsOverride',{width:852,height:393,deviceScaleFactor:1,mobile:true});await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+ await nav('tyrian','T01C-r4');await wait('Classic initially empty',r=>r.phase==='needs-data');await importGame();const classicLive=await play(false);const classicBackup=await backup();
+ assert.equal(JSON.parse(classicBackup).edition,'classic');const classicRevision=classicLive.checkpoint.revision,classicDigest=classicLive.checkpoint.digest;
+ await nav('tyrian-enhanced','TE01-e1');await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
+ assert.equal(await reject(classicBackup),true);
+ await play(true);
+ const h=await wait('real Enhanced cockpit',r=>r.live&&r.enhanced.hud?.active&&r.enhanced.equipment.ship&&r.enhanced.equipment.weapons[0]);
+ assert.equal(h.enhanced.preferences.auto,false);assert.equal(h.enhanced.assistShots,0);assert.ok(h.enhanced.hud.shieldMax>0);assert.ok(h.enhanced.equipment.ship.armor>0);
+ const w=h.enhanced.equipment.weapons[0];assert.ok(w.id>0&&w.level>0&&w.energy>=0&&w.intervalTicks>=1);assert.equal(await ev('document.querySelector("#teHud").hidden'),false);
+ console.log('TE01 Russian native menus, live native HUD and equipped stats PASS',JSON.stringify({ship:h.enhanced.equipment.ship.id,weapon:w.id,level:w.level,energy:w.energy,interval:w.intervalTicks,shieldMax:h.enhanced.hud.shieldMax}));
+ await tap('#optionsGame');await menu('pause');await until(()=>ev('!document.querySelector("#settingsPanel").hidden'));
+ assert.equal(await ev('document.querySelector("#teAutofire").checked'),false);
+ await tap('#teAutofire');await wait('autofire preference',r=>r.enhanced.preferences.auto===true);
+ await tap('#closeOptions');await tap('[data-key="40"]');
+ const shot=await wait('actual normal autofire',r=>r.live&&r.enhanced.assistShots>0&&r.shots>h.shots&&(r.nativeKeys&16)===0,5000);
+ await tap('#optionsGame');await menu('pause');await until(()=>ev('!document.querySelector("#settingsPanel").hidden'));
+ const stopped=await get();await sleep(500);assert.equal((await get()).enhanced.assistShots,stopped.enhanced.assistShots);
+ assert.ok(stopped.enhanced.session.activeMs>0&&stopped.enhanced.stored);
+ const records=await ev("(async()=>{const m=await import('./enhanced.mjs');return m.listFlights(localStorage)})()");assert.equal(records.filter(x=>x.id===stopped.launch).length,1);assert.ok(records.find(x=>x.id===stopped.launch).assistedVolleys>0);
+ const enhancedBackup=await backup();assert.equal(JSON.parse(enhancedBackup).edition,'enhanced');
+ console.log('TE01 native autofire, pause and idempotent local records PASS',JSON.stringify({shots:shot.enhanced.assistShots,activeMs:stopped.enhanced.session.activeMs}));
+ await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+ await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build==='TE01-e1'&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
+ assert.equal(cold.checkpoint.digest,stopped.checkpoint.digest);assert.equal(cold.enhanced.preferences.auto,true);
+ await nav('tyrian','T01C-r4');const old=await wait('Classic separate cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
+ assert.equal(old.checkpoint.revision,classicRevision);assert.equal(old.checkpoint.digest,classicDigest);assert.equal(await reject(enhancedBackup),true);
+ const scopes=await ev("(async()=>{const r=await navigator.serviceWorker.getRegistrations();return r.map(x=>new URL(x.scope).pathname).sort()})()");
+ assert.ok(scopes.includes('/tyrian/')&&scopes.includes('/tyrian-enhanced/'));
+ const caches=await ev('caches.keys()');assert.ok(caches.some(x=>x.startsWith('classic-tyrian21-engine-'))&&caches.some(x=>x.startsWith('classic-tyrian21-enhanced-engine-')));
+ assert.equal(exceptions.length,0,exceptions.join('\n'));
+ console.log('TE01 same-origin edition isolation, foreign backup refusal and both cold offline checkpoints PASS',JSON.stringify({classicRevision,enhancedRevision:cold.checkpoint.revision,scopes}));
+}finally{ws?.close();chrome?.kill();server.close();await sleep(300);try{rmSync(profile,{recursive:true,force:true})}catch{}}

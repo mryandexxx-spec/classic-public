@@ -92,3 +92,63 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  te01:
+    name: TE01 E1 isolated Enhanced cockpit and source gate
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Enhanced unit contracts and pinned source generation
+        run: |
+          node --test tests/te01.test.mjs
+          python3 experiments/te01/prepare.py "$RUNNER_TEMP/te01-src"
+      - name: Build exact Enhanced engine and corresponding source, relink
+        run: bash "$RUNNER_TEMP/te01-src/build.sh" "$RUNNER_TEMP/te01"
+      - name: Real engine probes
+        run: |
+          timeout 75s node "$RUNNER_TEMP/te01-src/smoke.mjs" "$RUNNER_TEMP/te01/site"
+          EXPECT_RELINK=1 timeout 75s node "$RUNNER_TEMP/te01-src/smoke.mjs" "$RUNNER_TEMP/te01/relinked/site"
+      - name: Verify exact published Classic reference candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16606244355/zip" > "$RUNNER_TEMP/classic-r4.zip"
+          echo "0330b8119e8370c33d14d14d2770880e9c465adc29ddb22a5a9b8041f37f67d9  $RUNNER_TEMP/classic-r4.zip" | sha256sum --check
+          PYTHONDONTWRITEBYTECODE=1 python3 - "$RUNNER_TEMP/classic-r4.zip" "$RUNNER_TEMP/classic-r4" <<'PY'
+          import sys,importlib.util
+          from pathlib import Path
+          s=importlib.util.spec_from_file_location("release",Path("experiments/t01/release.py"))
+          m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+          q=m.read_bundle(Path(sys.argv[1]),Path(sys.argv[2]))
+          assert q["run"]==48950587221 and q["attempt"]==1 and q["tree"]=="ce6d1b504d94e9c775f069f1af962fffa4318bcb"
+          PY
+      - name: Actual original game, two editions, Russian menus, native assist and offline saves
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/te01-original"
+          trap 'rm -rf "$RUNNER_TEMP/te01-original"' EXIT
+          curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 45 --max-filesize 16777216 -o "$RUNNER_TEMP/te01-original/tyrian21.zip" https://camanis.net/tyrian/tyrian21.zip
+          echo "7790d09a2a3addcd33c66ef063d5900eb81cc9c342f4807eb8356364dd1d9277  $RUNNER_TEMP/te01-original/tyrian21.zip" | sha256sum --check
+          timeout 180s node experiments/te01/browser-smoke.mjs "$RUNNER_TEMP/te01/site" "$RUNNER_TEMP/classic-r4/site/tyrian" "$RUNNER_TEMP/te01-original/tyrian21.zip"
+      - name: Verify standalone Enhanced paired runtime and source candidate
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/te01-src/release.py" assemble "$RUNNER_TEMP/te01" "$RUNNER_TEMP/te01-candidate"
+          mkdir "$RUNNER_TEMP/te01-upload"
+          tar -czf "$RUNNER_TEMP/te01-upload/te01-e1.tar.gz" -C "$RUNNER_TEMP/te01-candidate" .
+          test "$(stat -c %s "$RUNNER_TEMP/te01-upload/te01-e1.tar.gz")" -lt 25000000
+      - name: Retain standalone source-complete experimental candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: te01-e1-candidate
+          path: ${{ runner.temp }}/te01-upload/te01-e1.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
