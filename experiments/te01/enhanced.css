@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#teHud{position:absolute;top:3px;left:4px;right:4px;max-height:calc(100% - var(--joy-size,112px) - 14px);overflow:hidden;pointer-events:none;color:#b9d1e4;font-size:10px;display:grid;gap:2px;text-align:left}
+#teHud .hudline{display:flex;justify-content:space-between;gap:3px;white-space:nowrap}#teHud strong{font-variant-numeric:tabular-nums;color:#eef6ff}
+#teHud progress{width:100%;height:4px;accent-color:#6abde3}#teArmorBar{accent-color:#ebae74!important}#tePowerBar{accent-color:#91d6a5!important}
+#teAutoState{font-size:9px;color:#8ce0b1;font-weight:700}
+#teMenu{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;justify-content:center;overflow:auto;overscroll-behavior:contain;background:#0a1422f5;padding:clamp(6px,1.5vw,16px);gap:7px;touch-action:pan-y}
+#teMenuTitle{font-size:clamp(15px,3vw,24px);text-align:center;color:#e5f0ff}
+#teMenuItems{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#teMenu[data-menu="title"] #teMenuItems{grid-template-columns:repeat(3,minmax(0,1fr))}
+#teMenuItems button{font-size:clamp(10px,2vw,15px);min-height:37px;padding:4px;touch-action:manipulation;white-space:normal}
+#teOriginalMenu{font-size:12px;min-height:28px;padding:4px;touch-action:manipulation;flex-shrink:0}
+#teEquipment{display:grid;gap:8px}#teEquipment section{border:1px solid #38536c;padding:10px;border-radius:10px;background:#13243a}
+#teEquipment dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,45%);gap:4px 8px;font-size:13px;margin:6px 0 0}#teEquipment dt{color:#a6bdd5}#teEquipment dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.te-options{display:grid;gap:8px}.te-options label{display:flex;align-items:center;gap:8px}.te-options input[type=checkbox]{width:22px;height:22px}
+@media (max-height:330px) and (orientation:landscape){#teHud{gap:0;font-size:9px}#teHud progress{height:3px}#teMenu{gap:4px}#teMenuItems button{min-height:30px}}

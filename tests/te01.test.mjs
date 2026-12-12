@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {preferences,weaponInfo,autoIntent,flightRecord,saveFlight,listFlights,RECORD_PREFIX,MENUS} from '../experiments/te01/enhanced.mjs';
+function storage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}}
+test('autofire off by default, only active visible non-settings intent',()=>{
+ const s=storage();assert.equal(preferences(s).auto,false);
+ for(const state of [{active:false,visible:true,settings:false},{active:true,visible:false,settings:false},{active:true,visible:true,settings:true}])assert.equal(autoIntent({auto:true},state),false);
+ assert.equal(autoIntent({auto:true},{active:true,visible:true,settings:false}),true);
+});
+test('native equipment keeps encoded attacks unknown, reports tick interval not DPS',()=>{
+ const w=weaponInfo(1,'local name',3,2,100,10,2,5,4,8,false,false);
+ assert.deepEqual(w.damage,{min:4,max:8});assert.equal(w.intervalTicks,6);assert.equal(w.energy,10);
+ assert.equal(weaponInfo(1,'special',1,1,0,10,1,5,100,240,true,true).damage,null);
+ assert.equal(weaponInfo(0,'',0,0,0,0,0,0,0,0,true,false),null);
+});
+test('flight records are per-session and idempotent on repeat writes, pauses and advancement',()=>{
+ let time=0;const r=flightRecord('a',()=>time),s=storage();s.setItem('classic-tyrian21-mobile-v1','keep');
+ r.start();r.sample(true,0,10);time=100;r.sample(true,2,20);r.pause();time=100000;r.sample(true,2,20);time+=100;r.sample(true,3,20);
+ r.advance(3,20);r.advance(3,20);r.start();r.sample(true,0,4);time+=100;r.sample(true,1,4);r.assisted();
+ assert.equal(r.data.activeMs,300);assert.equal(r.data.kills,4);assert.equal(r.data.levelsAdvanced,1);
+ assert.equal(saveFlight(s,r.data),true);saveFlight(s,r.data);assert.equal(listFlights(s).length,1);assert.equal(s.getItem('classic-tyrian21-mobile-v1'),'keep');assert.equal(s.getItem(RECORD_PREFIX+'a')!==undefined,true);
+});
+test('Russian functional menus point inside native logical frame',()=>{
+ assert.equal(MENUS.title.items.length,7);assert.equal(MENUS.gameplay.items[1][0],'Аркада');
+ for(const m of Object.values(MENUS))for(const [name,x,y] of m.items){assert.match(name,/[А-Яа-яЁё]/);assert.ok(x>=0&&x<320&&y>=0&&y<200)}
+});
