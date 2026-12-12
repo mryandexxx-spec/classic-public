@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "limit": 25000000,
+  "repository": "mryandexxx-spec/classic-public",
+  "classic": {
+    "id": 16606244355,
+    "run": 48950587221,
+    "attempt": 1,
+    "pr": 10,
+    "archiveBytes": 21323291,
+    "sha256": "0330b8119e8370c33d14d14d2770880e9c465adc29ddb22a5a9b8041f37f67d9",
+    "zipMember": "classic-t01c-r4.tar.gz",
+    "tree": "ce6d1b504d94e9c775f069f1af962fffa4318bcb",
+    "head": "58168407fc1eed56f21b22c0b1c390d100c297a4",
+    "base": "e94a6063c1c83c9713bc5c4191fe711a98622bc5",
+    "preview": "13275f534e2f84488c55d250338cffbc3cbfa0f0",
+    "merged": "e93fa9a7bf7414d699ec9c42e89dea59cc29810d",
+    "tag": "classic-tyrian-r4",
+    "asset": "classic-r4-qualified.zip"
+  },
+  "enhanced": {
+    "id": 16609315462,
+    "run": 48956233237,
+    "attempt": 1,
+    "pr": 11,
+    "archiveBytes": 7297660,
+    "sha256": "07882be63ad4defcf331bc97f52e5fbbffd3aa0a2ce3fa6766959431b2fda69a",
+    "zipMember": "te01-e1.tar.gz",
+    "tree": "52b369a03772f492e5ab775c579778bd428d856f",
+    "head": "bed076f1f2fd62fd48f121400433a62480ca8377",
+    "base": "e93fa9a7bf7414d699ec9c42e89dea59cc29810d",
+    "preview": "f4a4e0ad0f06f7c9f0f32848c30f2b17cb814a79",
+    "merged": "c7fb5614f1b1e94ead0b488adf1223a4d153b764",
+    "tag": "classic-tyrian-enhanced-e1",
+    "asset": "te01-e1-qualified.zip"
+  },
+  "classicTree": "abafa561de0c3859b942906a6f70aa94e0c48c10"
+}
