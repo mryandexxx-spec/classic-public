@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {preferences,weaponInfo,autoIntent,flightRecord,saveFlight,listFlights,RECORD_PREFIX,MENUS} from '../experiments/te01/enhanced.mjs';
+import {preferences,weaponInfo,autoIntent,flightRecord,saveFlight,listFlights,RECORD_PREFIX,PREF_KEY} from '../experiments/te01/enhanced.mjs';
 function storage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}}
 test('autofire off by default, only active visible non-settings intent',()=>{
  const s=storage();assert.equal(preferences(s).auto,false);
@@ -20,7 +20,6 @@ test('flight records are per-session and idempotent on repeat writes, pauses and
  assert.equal(r.data.activeMs,300);assert.equal(r.data.kills,4);assert.equal(r.data.levelsAdvanced,1);
  assert.equal(saveFlight(s,r.data),true);saveFlight(s,r.data);assert.equal(listFlights(s).length,1);assert.equal(s.getItem('classic-tyrian21-mobile-v1'),'keep');assert.equal(s.getItem(RECORD_PREFIX+'a')!==undefined,true);
 });
-test('Russian functional menus point inside native logical frame',()=>{
- assert.equal(MENUS.title.items.length,7);assert.equal(MENUS.gameplay.items[1][0],'Аркада');
- for(const m of Object.values(MENUS))for(const [name,x,y] of m.items){assert.match(name,/[А-Яа-яЁё]/);assert.ok(x>=0&&x<320&&y>=0&&y<200)}
+test('native language preference defaults to Russian and accepts original only explicitly',()=>{
+ const s=storage();assert.equal(preferences(s).language,'ru');s.setItem(PREF_KEY,JSON.stringify({auto:true,language:'original'}));assert.deepEqual(preferences(s),{auto:true,language:'original'});s.setItem(PREF_KEY,JSON.stringify({language:'invalid'}));assert.equal(preferences(s).language,'ru');
 });

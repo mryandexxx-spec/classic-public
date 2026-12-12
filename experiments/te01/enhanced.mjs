@@ -38,21 +38,13 @@ export function listFlights(storage){
   }}catch{}
   return found.sort((a,b)=>b.startedAt-a.startedAt);
 }
-// Independently authored functional interface labels, not copied story text.
-// The original mouse handler still decides availability, mode and selection.
-export const MENUS={
- title:{title:'Главное меню',items:[['Новая игра',160,110],['Загрузить игру',160,123],['Рекорды',160,136],['Как играть',160,149],['Настройки оригинала',160,162],['Демонстрация',160,175],['Выход',160,188]]},
- gameplay:{title:'Режим игры',items:[['Кампания',160,60],['Аркада',160,84],['Два игрока',160,108]]},
- episode:{title:'Выбор эпизода',items:[['Эпизод 1',25,56],['Эпизод 2',25,86],['Эпизод 3',25,116],['Эпизод 4',25,146]]},
- difficulty:{title:'Сложность',items:[['Легко',160,60],['Нормально',160,84],['Сложно',160,108]]}
-};
-export function createCockpit({report,storage,menuTap,isSettings}){
+export function createCockpit({report,storage,isSettings}){
   const $=id=>document.getElementById(id);
-  let prefs=preferences(storage),nativeActive=false,lastPaint=0,lastSave=0,lastEquipment=0,menuName=null,dismissed=null;
+  let prefs=preferences(storage),nativeActive=false,lastPaint=0,lastSave=0,lastEquipment=0,menuName=null;
   const flight=flightRecord(report.launch),eq={ship:null,weapons:[null,null]};
   // Keep the latest 40 local flight snapshots. Never touch Classic keys.
   for(const old of listFlights(storage).slice(39)){try{storage.removeItem(RECORD_PREFIX+old.id)}catch{}}
-  const te=report.enhanced={edition:EDITION,preferences:{...prefs},hud:null,equipment:eq,session:flight.data,assistShots:0,localizedMenu:null,stored:false};
+  const te=report.enhanced={edition:EDITION,preferences:{...prefs},hud:null,equipment:eq,session:flight.data,assistShots:0,nativeText:{language:null,fonts:{},draws:{}},stored:false};
   const flush=()=>{if(flight.data.activeMs>0||flight.data.levelsAdvanced||flight.data.assistedVolleys){te.stored=saveFlight(storage,flight.data);lastSave=performance.now()}};
   const text=(id,value)=>{$(id).textContent=value};
   const setBar=(id,v,max)=>{const p=$(id);p.max=Math.max(1,max);p.value=Math.min(p.max,Math.max(0,v))};
@@ -80,20 +72,10 @@ export function createCockpit({report,storage,menuTap,isSettings}){
     if(!parent.children.length)parent.textContent='Характеристики появятся после начала одиночного уровня.';
     const rows=listFlights(storage);text('teRecords',rows.length?'Последние полёты: '+rows.slice(0,5).map(x=>Math.floor(x.activeMs/1000)+' с / '+x.kills+' уничтожено').join(' · '):'Пока нет записей');
   }
-  function hideMenu(){ $('teMenu').hidden=true;te.localizedMenu=null }
   function menu(name){
     if(nativeActive||menuName!==name){flight.pause();nativeActive=false;$('teHud').hidden=true;flush();cards()}
-    if(name!==menuName){menuName=name;dismissed=null}
-    const m=MENUS[name];
-    if(prefs.language!=='ru'||!m||dismissed===name){hideMenu();return}
-    const box=$('teMenuItems');box.replaceChildren();text('teMenuTitle',m.title);$('teMenu').dataset.menu=name;
-    for(const [index,[label,x,y]] of m.items.entries()){
-      const b=document.createElement('button');b.type='button';b.dataset.menuIndex=index;b.textContent=label;
-      b.onclick=()=>{hideMenu();menuTap(x,y)};box.append(b);
-    }
-    $('teMenu').hidden=false;te.localizedMenu=name;
+    menuName=name;
   }
-  $('teOriginalMenu').onclick=()=>{dismissed=menuName;hideMenu()};
   $('teAutofire').checked=prefs.auto;$('teLanguage').value=prefs.language;
   function change(){prefs={auto:$('teAutofire').checked,language:$('teLanguage').value==='original'?'original':'ru'};te.preferences={...prefs};try{storage.setItem(PREF_KEY,JSON.stringify(prefs))}catch{};paint()}
   $('teAutofire').onchange=change;$('teLanguage').onchange=change;
@@ -101,11 +83,15 @@ export function createCockpit({report,storage,menuTap,isSettings}){
   window.addEventListener('pagehide',()=>{flight.pause();flush()});
   return {
     auto:isAuto,menu,cards,flush,
+    nativeLanguage:()=>prefs.language==='ru',
+    nativeLocale(value){te.nativeText.language=value?'ru':'original'},
+    nativeFont(table,count){te.nativeText.fonts[table]=count},
+    nativeDraw(font,count){if(menuName){const d=te.nativeText.draws;d[menuName]=(d[menuName]||0)+count}},
     levelStart(){flight.start();lastEquipment=0;eq.weapons=[null,null];eq.ship=null},
     advance(kills,cash){flight.advance(kills,cash>>>0);flush()},
     assisted(){flight.assisted();te.assistShots++},
     frame(active,episode,level,arcade,shield,shieldMax,armor,armorMax,power,cash,kills){
-      if(menuName!==null){menuName=null;dismissed=null;hideMenu()}
+      if(menuName!==null)menuName=null;
       nativeActive=!!active;const now=performance.now();
       te.hud={active:!!active,episode,level,arcade:!!arcade,shield,shieldMax,armor,armorMax,power,cash:cash>>>0,kills};
       flight.sample(visible(),kills,cash>>>0);
