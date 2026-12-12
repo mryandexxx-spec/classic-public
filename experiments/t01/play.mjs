@@ -5,7 +5,7 @@ import {inputMixer,directions} from './input.mjs';
 import {setupOffline} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const status=$('status'), start=$('start'), input=$('archive'), canvas=$('canvas');
-const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null,importAttempt:0,stage:'initializing',build:'T01C-r2',offline:'checking',checkpoint:{revision:0},launch:crypto.randomUUID(),live:false,player:null,held:[],nativeKeys:0,shots:0,menu:null,menuVisits:0,backupAttempt:0};
+const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null,importAttempt:0,stage:'initializing',build:'T01C-r3',offline:'checking',checkpoint:{revision:0},launch:crypto.randomUUID(),live:false,player:null,held:[],nativeKeys:0,shots:0,menu:null,menuVisits:0,backupAttempt:0};
 const lines=[],seen=new Set();
 let engine,valid=null,busy=false,started=false,prepared=false;
 let revision=0,previous=null,savedFiles={},saveQueue=Promise.resolve(),saveBlocked=false;

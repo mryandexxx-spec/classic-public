@@ -142,3 +142,17 @@ p.write_text(s)
 # attempts browser pointer lock in live gameplay and can interfere with the
 # virtual pad. Keep upstream relative-mouse behavior in other callers.
 replace("src/keyboard.c","void mouseSetRelative(bool enable)\n{","void mouseSetRelative(bool enable)\n{\n#ifdef __EMSCRIPTEN__\n\tif (EM_ASM_INT({ return Module['t01TouchControls'] ? 1 : 0; })) enable=false;\n#endif",1)
+
+# GPL v2 section 2(a): prominent file-level modification notices, with date.
+changes={
+  "config.c": "Native checkpoint validation, atomic native save write and save/load evidence.",
+  "platform_emscripten.c": "Independent save namespace and managed browser storage bridge.",
+  "tyrian2.c": "Title, menu, level and native input evidence hooks.",
+  "menus.c": "Original menu input-wait evidence hooks.",
+  "mainint.c": "Original load/menu and actual player-shot evidence hooks.",
+  "game_menu.c": "Original shop menu transition evidence hook.",
+  "keyboard.c": "Keep absolute coordinates for the mobile touch adapter."
+}
+for name,description in changes.items():
+    p=root/'src'/name
+    p.write_text('/* Modified by CLASSIC, 2026-12-12. '+description+' */\n'+p.read_text())

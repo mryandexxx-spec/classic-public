@@ -49,11 +49,19 @@ source "$WORK/emsdk/emsdk_env.sh"
 set -u
 emcc --version
 emcc --version | head -1 | grep -F "$SDK_VERSION"
-PORT="$WORK/emsdk/upstream/emscripten/tools/ports/sdl2.py"
+# AUTHORS is metadata at the exact Emscripten source commit, not necessarily
+# shipped by the SDK binary distribution. Retrieve and verify only that text.
+SDK_SRC="$WORK/emsdk/upstream/emscripten"
+if ! test -f "$SDK_SRC/AUTHORS"; then
+  curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 2 --max-time 25 --max-filesize 100000 \
+    -o "$SDK_SRC/AUTHORS" https://raw.githubusercontent.com/emscripten-core/emscripten/afa15e0c56d1292e073c2c91bafc1d5e0cdf0dd3/AUTHORS
+fi
+test "$(git hash-object "$SDK_SRC/AUTHORS")" = aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1
+PORT="$SDK_SRC/tools/ports/sdl2.py"
 grep -F "VERSION = '2.32.10'" "$PORT"
 grep -F "$SDL_HASH" "$PORT"
 mkdir "$OUT/site"
-cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$ROOT/save.mjs" "$ROOT/input.mjs" "$ROOT/offline.mjs" "$ROOT/game.webmanifest" "$ROOT/game-icon.svg" "$OUT/site/"
+cp "$ROOT/index.html" "$ROOT/probe.mjs" "$ROOT/play.html" "$ROOT/play.mjs" "$ROOT/import.mjs" "$ROOT/save.mjs" "$ROOT/input.mjs" "$ROOT/offline.mjs" "$ROOT/game.webmanifest" "$ROOT/game-icon.svg" "$ROOT/sources.html" "$OUT/site/"
 cp "$WORK/engine/COPYING" "$OUT/site/COPYING"
 cp "$ROOT/NOTICES.md" "$ROOT/licenses/LGPL-2.1.txt" "$OUT/site/"
 echo "engine=$ENGINE tree=$ENGINE_TREE sdk=$SDK release=$SDK_RELEASE"
@@ -68,14 +76,15 @@ for name in ['engine.js','engine.wasm']:
     b=(pathlib.Path(sys.argv[1])/name).read_bytes()
     print(name,len(b),hashlib.sha256(b).hexdigest())
 PY
-python3 "$ROOT/package.py" "$OUT"
 python3 "$ROOT/source-kit.py" "$WORK/engine" "$ROOT" "$WORK/emsdk/upstream/emscripten" "$EM_PORTS" "$OUT"
+python3 "$ROOT/package.py" "$OUT"
 # Demonstrate relink using the actual extracted source bundle, not the
 # original checkout. Only a separate test copy of OPL is changed.
 mkdir "$WORK/relink"
 tar -xzf "$OUT/engine-source.tar.gz" -C "$WORK/relink"
+tar -xzf "$OUT/runtime-source.tar.gz" -C "$WORK/relink"
 printf '\nint classic_relink_marker(void) { return 2402; }\n' >> "$WORK/relink/source-kit/engine/src/opl.c"
-CLASSIC_RELINK_TEST=1 bash "$WORK/relink/source-kit/rebuild.sh" "$OUT/relinked"
+CLASSIC_RELINK_TEST=1 bash "$WORK/relink/source-kit/rebuild.sh" "$OUT/relinked" "$WORK/relink/runtime-source"
 node --input-type=module - "$OUT/site/engine.wasm" "$OUT/relinked/site/engine.wasm" <<'JS'
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';

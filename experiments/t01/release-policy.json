@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "release": "t01c-r3",
+  "engineCommit": "6f4b60c4d62652a826e78d003e1b69fdf55e2f4a",
+  "engineTree": "f18842e5b620ed3e3e064b513c96676f7d0d9143",
+  "emsdkCommit": "d223ae73c6998296e3ab27cf81dc2c2c9fd383de",
+  "emsdkVersion": "6.0.0",
+  "sdkBundle": "772bb4648be4a897ca062d6adc65bc70223d2703",
+  "compilerCommit": "afa15e0c56d1292e073c2c91bafc1d5e0cdf0dd3",
+  "sdlCommit": "5d249570393f7a37e037abf22cd6012a4cc56a71",
+  "sdlSha512": "001738b610b42a8f8badfd6af3402f0a1a8601034adef0b8c702dd2b1951dc1b71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459",
+  "libraries": {
+    "libGL-getprocaddr.a": "MIT OR NCSA: system/lib/gl",
+    "libSDL2.a": "Zlib; HIDAPI BSD option; yuv2rgb BSD; retained source-specific notices: SDL2/src + include",
+    "libc.a": "MIT/musl and Emscripten MIT/NCSA: system/lib/libc + pthread",
+    "libcompiler_rt.a": "Apache-2.0 WITH LLVM-exception: system/lib/compiler-rt",
+    "libdlmalloc.a": "CC0-1.0/public domain and MIT/NCSA adaptations: system/lib/dlmalloc.c + libc/sbrk.c",
+    "libhtml5.a": "MIT OR NCSA: system/lib/html5",
+    "libstubs.a": "MIT OR NCSA: system/lib/libc"
+  },
+  "headerClasses": {
+    "BSD": 1,
+    "GPL": 94,
+    "LGPL": 2,
+    "repository-level or manual review": 5
+  },
+  "repositoryHeaders": [
+    "opentyrian_version.h",
+    "platform_emscripten.c",
+    "platform_emscripten.h",
+    "vga_palette.c",
+    "vga_palette.h"
+  ],
+  "runtimeFiles": [
+    "play.html",
+    "play.mjs",
+    "import.mjs",
+    "save.mjs",
+    "input.mjs",
+    "offline.mjs",
+    "engine.js",
+    "engine.wasm",
+    "game.webmanifest",
+    "game-icon.svg",
+    "COPYING",
+    "NOTICES.md",
+    "LGPL-2.1.txt",
+    "THIRD-PARTY-NOTICES.txt",
+    "sources.html",
+    "game-sw.js",
+    "package.json"
+  ],
+  "sourceArchives": [
+    "engine-source.tar.gz",
+    "runtime-source.tar.gz"
+  ],
+  "originalDataIncluded": false,
+  "emscriptenAuthorsBlob": "aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1",
+  "modifiedEngineFiles": [
+    "config.c",
+    "game_menu.c",
+    "keyboard.c",
+    "mainint.c",
+    "menus.c",
+    "platform_emscripten.c",
+    "tyrian2.c"
+  ],
+  "modificationNotice": "Modified by CLASSIC, 2026-12-12.",
+  "excludedSDLSourcePrefixes": [
+    "src/hidapi/testgui/",
+    "src/hidapi/hidtest/",
+    "src/test/",
+    "src/main/winrt/"
+  ]
+}
