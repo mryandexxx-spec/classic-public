@@ -35,7 +35,7 @@ rebuild the engine and OPL library and reverse engineer the combined program
 to debug your modifications under the applicable licenses. There is no DRM,
 signature restriction or requirement to use our server. No warranty.
 
-## T01C-R3 corresponding-source delivery
+## T01C-R4 corresponding-source delivery
 
 See sources.html for both version-specific archives (not precached).
 The exact release.json records SHA-256 for each served file and archive.
@@ -51,3 +51,5 @@ the corresponding-source archives. No original data is included.
 The full source, including modified OPL relink recipe, is supplied together
 with the exact executable as the GPL/LGPL source-distribution route. This is
 a technical candidate, not an official product or warranty.
+
+R4 mobile-only adaptation: fixed logical framebuffer, direct original menu mouse input, bounded relative touch through original motion path, joystick preferences, native pause and responsive presentation. No original data modified or distributed. R3 exact previous paired package and both versioned source URLs are retained in the R4 release for rollback and continued source access.

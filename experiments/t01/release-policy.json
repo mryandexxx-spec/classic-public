@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "release": "t01c-r3",
+  "release": "t01c-r4",
   "engineCommit": "6f4b60c4d62652a826e78d003e1b69fdf55e2f4a",
   "engineTree": "f18842e5b620ed3e3e064b513c96676f7d0d9143",
   "emsdkCommit": "d223ae73c6998296e3ab27cf81dc2c2c9fd383de",
@@ -74,5 +74,24 @@
     "src/hidapi/hidtest/",
     "src/test/",
     "src/main/winrt/"
-  ]
+  ],
+  "previous": {
+    "release": "t01c-r3",
+    "run": 48946081266,
+    "attempt": 1,
+    "pr": 9,
+    "artifact": 16604995992,
+    "archiveBytes": 7284608,
+    "archiveSha256": "e211865184386d4ccef30fdee967cf6c2bad9917790662ca8cd67e7aca8d3595",
+    "tree": "123bd1d043586be09e97e51ddda56c3292030f02",
+    "head": "86119858ec07942a7379bab0cd04e1e137bac918",
+    "base": "ccd4c889714d2ab153ea593abc0883d7e06ac677",
+    "preview": "7953071dcb9b74e73be34c30a470d32ceb881c87",
+    "cacheVersion": "1736646d67e9b70c82fb2f57",
+    "sourceHashes": {
+      "engine-source.tar.gz": "a86f3f108730114f3cee7c5f95ca0c1715f204f74f9ded662f3c24dec42182aa",
+      "runtime-source.tar.gz": "de7374329bce6b2d1f9da3cdad609849d704573befe24466cc20e5707317f6c3"
+    },
+    "wasmSha256": "b6a56e32deaa9587ae05ccda7a506d5d65994838479fd3e85d53714a8027bb55"
+  }
 }

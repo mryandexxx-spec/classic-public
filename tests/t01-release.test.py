@@ -28,4 +28,8 @@ class Boundary(unittest.TestCase):
             with tarfile.open(p/n,"w:gz") as t:
                 a=tarfile.TarInfo(root+"/README");a.size=1;t.addfile(a,io.BytesIO(b"x"))
         with self.assertRaisesRegex(ValueError,"missing corresponding source"): m.verify_sources(p)
+ def test_previous_artifact_rejects_unqualified_bytes(self):
+    with tempfile.TemporaryDirectory() as td:
+        p=Path(td)/"fake.zip";p.write_bytes(b"not the approved previous artifact")
+        with self.assertRaisesRegex(ValueError,"previous qualified artifact digest"): m.verify_previous_archive(p)
 if __name__=="__main__":unittest.main()
