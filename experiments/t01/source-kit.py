@@ -17,7 +17,11 @@ shutil.copy2(shell/"rebuild.sh",kit/"rebuild.sh")
 # from a moving ref. Include actual src/include and all license files there.
 sdl=ports/"sdl2"/"SDL-release-2.32.10"
 assert (sdl/"LICENSE.txt").is_file()
-archive=ports/"sdl2.zip"
+# Emscripten 6.0.0 fetch_port_artifact splits the download basename at
+# its FIRST dot, so the exact cached file is sdl2.32.10.zip, not sdl2.zip.
+port_url="https://github.com/libsdl-org/SDL/archive/release-2.32.10.zip"
+archive=ports/("sdl2."+port_url.rsplit("/",1)[1].split(".",1)[1])
+assert archive.is_file(),f"missing exact SDL archive {archive}; port entries: {[p.name for p in ports.iterdir()]}"
 assert hashlib.sha512(archive.read_bytes()).hexdigest()=="001738b610b42a8f8badfd6af3402f0a1a8601034adef0b8c702dd2b1951dc1b71b733a6779d97499b6f7314d226ec0c8dcffeb753f35a5c51e995ca20bdd459"
 runtime=out/"runtime-source"
 (runtime/"SDL2").mkdir(parents=True)

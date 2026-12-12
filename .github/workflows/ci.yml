@@ -45,7 +45,7 @@ jobs:
         run: |
           google-chrome --version
           timeout 75s node experiments/t01/smoke.mjs "$RUNNER_TEMP/t01/site"
-          timeout 75s node experiments/t01/smoke.mjs "$RUNNER_TEMP/t01/relinked/site"
+          EXPECT_RELINK=1 timeout 75s node experiments/t01/smoke.mjs "$RUNNER_TEMP/t01/relinked/site"
 
       - name: Real original game smoke (transient licensed acquisition, no artifacts)
         run: |

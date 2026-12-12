@@ -13,6 +13,7 @@ try{
   });
   assert(m.HEAPU8.byteLength>=64*1024*1024,'initial WASM memory');
   report.initialMemory=m.HEAPU8.byteLength;
+  if(typeof m._classic_relink_marker==='function'){report.relinkMarker=m._classic_relink_marker();assert(report.relinkMarker===2402,'modified OPL marker mismatch')}
   assert(m._t01_render()===1,'engine render failed');
   const ptr=m._t01_frame(), frame=m.HEAPU8.slice(ptr,ptr+320*200);
   assert(frame.length===64000,'bad frame length');

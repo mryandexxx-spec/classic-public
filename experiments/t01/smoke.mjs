@@ -51,6 +51,7 @@ try{
   assert.equal(report.syntheticEpisodes,9);
   assert.equal(report.missingData,'PASS');
   assert.equal(report.mainHelp,'PASS');
+  if(process.env.EXPECT_RELINK==='1'){assert.equal(report.relinkMarker,2402);console.log('T01C actual modified OPL marker executed PASS')}else assert.equal(report.relinkMarker,undefined,'test-only OPL marker leaked into original binary');
   assert.equal(exceptions.length,0,exceptions.join('\n'));
   console.log('T01A real engine/browser integration PASS (synthetic only)');
 }finally{
