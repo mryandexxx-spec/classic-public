@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Prepare exact source/notice candidates from the actual compiler input.
 # Never publishes or certifies rights. No original game data is an input.
-import hashlib,json,re,shutil,sys,tarfile
+import hashlib,json,re,shutil,sys,tarfile,subprocess
 from pathlib import Path
 engine,shell,sdk,ports,out=map(Path,sys.argv[1:])
+policy=json.loads((shell/"release-policy.json").read_text())
 kit=out/"source-kit"
 kit.mkdir()
 shutil.copytree(engine,kit/"engine")
 (kit/"shell").mkdir()
-names=["build.sh","compile.sh","rebuild.sh","source-kit.py","patch-engine.py","package.py","probe.c","probe.mjs","index.html","play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","game-sw.template.js","game.webmanifest","game-icon.svg","NOTICES.md","README.md"]
+names=["build.sh","compile.sh","rebuild.sh","source-kit.py","patch-engine.py","package.py","probe.c","probe.mjs","index.html","play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","game-sw.template.js","game.webmanifest","game-icon.svg","NOTICES.md","README.md","release.py","release-policy.json","sources.html"]
 for name in names:
     shutil.copy2(shell/name,kit/"shell"/name)
 shutil.copytree(shell/"licenses",kit/"shell"/"licenses")
@@ -32,11 +33,24 @@ shutil.copy2(sdl/"LICENSE.txt",runtime/"SDL2"/"LICENSE.txt")
 # recipes. Exclude generated caches and Python bytecode. Full runtime source
 # snapshot is a separate companion; no compiler executable is distributed.
 (runtime/"emscripten").mkdir()
-for name in ["src","system","tools"]:
-    shutil.copytree(sdk/name,runtime/"emscripten"/name,ignore=shutil.ignore_patterns("__pycache__","*.pyc",".git"),symlinks=True)
-for name in ["LICENSE","AUTHORS","AUTHORS.txt","emscripten-version.txt","emcc.py","em++.py","emcc","em++","emconfigure","emmake"]:
-    if (sdk/name).is_file():
-        shutil.copy2(sdk/name,runtime/"emscripten"/name)
+# Corresponding runtime source for the seven actually linked archives, plus
+# the generated-JS inputs and public headers. No unrelated runtime libraries,
+# compiler executables, tests, sample game assets, or cached objects.
+def copy_sdk(name):
+    src=sdk/name
+    dest=runtime/"emscripten"/name
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    assert src.exists(),src
+    if src.is_dir():
+        # Dereference only links to files within this pinned SDK source tree.
+        for p in src.rglob("*"):
+            if p.is_symlink():
+                assert p.resolve().is_relative_to(sdk.resolve()),p
+        shutil.copytree(src,dest,ignore=shutil.ignore_patterns("__pycache__","*.pyc",".git"),symlinks=False)
+    else:
+        shutil.copy2(src,dest)
+for name in ["src","system/include","system/lib/libc","system/lib/pthread","system/lib/gl","system/lib/html5","system/lib/dlmalloc.c","system/lib/compiler-rt/lib/builtins","system/lib/compiler-rt/include","system/lib/compiler-rt/LICENSE.TXT","tools/system_libs.py","tools/ports/sdl2.py","tools/ports/sdl2","tools/js_manipulation.py","LICENSE","AUTHORS.txt","emscripten-version.txt"]:
+    copy_sdk(name)
 assert (runtime/"emscripten"/"LICENSE").is_file()
 assert (runtime/"emscripten"/"system/lib/libc/musl/COPYRIGHT").is_file()
 assert (runtime/"emscripten"/"system/lib/compiler-rt/LICENSE.TXT").is_file()
@@ -63,7 +77,17 @@ print("T01C source headers requiring manual review",",".join(x["name"] for x in 
 # Extract archive basenames from the actual linker map, not a guessed bill
 # of materials. Keep full map for exact review.
 linked=sorted(set(re.findall(r"[\w.+-]+\.a(?=[:(\s])",(out/"link.map").read_text(errors="replace"))))
-assert "libSDL2.a" in linked,linked
+assert set(linked)==set(policy["libraries"]),f"unreviewed link inventory {linked}"
+assert counts==policy["headerClasses"],counts
+assert sorted(x["name"] for x in source_audit if x["headerClass"]=="repository-level or manual review")==sorted(policy["repositoryHeaders"])
+archives={}
+for name in linked:
+    p=sdk/"cache/sysroot/lib/wasm32-emscripten"/name
+    assert p.is_file(),p
+    objects=subprocess.check_output(["emar","t",str(p)],text=True).splitlines()
+    archives[name]={"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"objects":len(objects),"members":objects}
+    assert objects,name
+(kit/"linked-archives.json").write_text(json.dumps(archives,indent=2)+"\n")
 (kit/"linked-libraries.json").write_text(json.dumps(linked,indent=2)+"\n")
 print("T01C actual link map libraries",json.dumps(linked))
 # Mirror the directly relevant license texts into the runtime notice directory.
@@ -74,11 +98,44 @@ for name,p in {
     "Emscripten.txt":sdk/"LICENSE",
     "musl.txt":sdk/"system/lib/libc/musl/COPYRIGHT",
     "compiler-rt.txt":sdk/"system/lib/compiler-rt/LICENSE.TXT",
-    "libcxx.txt":sdk/"system/lib/libcxx/LICENSE.TXT",
-    "libcxxabi.txt":sdk/"system/lib/libcxxabi/LICENSE.TXT",
+
 }.items():
     assert p.is_file(),p
     shutil.copy2(p,notice/name)
+# Retain the full engine-specific BSD and LGPL copyright headers, allocator
+# declaration, and the actual linked runtime license texts beside the binary.
+texts=[(p.name,p.read_text(errors="replace")) for p in sorted(notice.iterdir())]
+for n in ["mtrand.c","opl.c","video_scale.c","video_scale_hqNx.c"]:
+    c=(engine/"src"/n).read_text()
+    texts.append((n,c.split("#include",1)[0]))
+c=(sdk/"system/lib/dlmalloc.c").read_text()
+assert "Doug Lea and released to the public domain" in c
+start=c.index("/*\n This is a version")
+texts.append(("dlmalloc.c",c[start:c.index(" * Quickstart",start)]+"\n*/"))
+full="CLASSIC / T01C-R3: retained notices. Additional source-specific notices are preserved in both corresponding-source archives.\n\n"+"\n\n".join("===== "+name+" =====\n"+body for name,body in texts)
+(out/"site"/"THIRD-PARTY-NOTICES.txt").write_text(full)
+(kit/"shell"/"THIRD-PARTY-NOTICES.txt").write_text(full)
+(kit/"BUILDING.md").write_text("""# Rebuild / relink this exact source kit
+Extract engine-source.tar.gz and runtime-source.tar.gz side by side.
+Install the general-purpose Emscripten SDK using the pinned recipe in shell/build.sh:
+emsdk checkout d223ae73c6998296e3ab27cf81dc2c2c9fd383de, install and activate 6.0.0
+(bundle 772bb4648be4a897ca062d6adc65bc70223d2703), source emsdk_env.sh.
+Compiler identity is checked by shell/compile.sh.
+Run: bash source-kit/rebuild.sh /path/to/empty/output /path/to/runtime-source
+The second argument selects the corresponding SDL2 sources from the companion
+archive and checks SDK runtime sources against the installed compiler sources.
+The general SDK is independently available; the included runtime source
+snapshot is not a standalone compiler distribution. You may edit engine/src/opl.c
+before building and replace the SDL or SDK sources in your own build environment.
+Serve output/site on localhost HTTPS or HTTP localhost. Rebuilt output is not
+automatically a cleared public release. The original Tyrian data is NOT included;
+obtain the unmodified freeware archive from the upstream URL in NOTICES.md.
+""")
+runtime_hashes={}
+for p in sorted(runtime.rglob("*")):
+    assert not p.is_symlink(),p
+    if p.is_file(): runtime_hashes[p.relative_to(runtime).as_posix()]=hashlib.sha256(p.read_bytes()).hexdigest()
+(runtime/"runtime-inventory.json").write_text(json.dumps(runtime_hashes,sort_keys=True,indent=2)+"\n")
 # Do not include any original game archive, binaries, or unrelated upstream
 # web assets. Archive only the engine and runtime source snapshots above.
 for directory,name in [(kit,"engine-source.tar.gz"),(runtime,"runtime-source.tar.gz")]:

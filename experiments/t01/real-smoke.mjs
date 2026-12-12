@@ -8,7 +8,7 @@ import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const root=resolve(process.argv[2]),archive=resolve(process.argv[3]);
-const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt']);
+const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.md':'text/plain','.txt':'text/plain'};
 const server=createServer((req,res)=>{try{const p=new URL(req.url,'http://127.0.0.1').pathname;if(!allowed.has(p)){res.writeHead(404);res.end();return}const data=readFileSync(join(root,p.slice(1)));res.writeHead(200,{'Content-Type':mime[extname(p)]||'text/plain','Cache-Control':'no-store'});res.end(data)}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
 const profile=mkdtempSync(join(tmpdir(),'classic-t01b-'));let chrome,ws;

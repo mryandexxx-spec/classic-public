@@ -23,6 +23,7 @@ jobs:
           node --version
           node -e "if (+process.versions.node.split('.')[0] < 20) process.exit(1)"
           node --test tests/bootstrap.test.mjs tests/lab.test.mjs tests/t01-import.test.mjs tests/t01-mobile.test.mjs
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/t01-release.test.py
       - name: Inspect tracked inventory
         run: node scripts/check-bootstrap.mjs
       - name: Actual browser smoke (runner Chrome)
@@ -62,3 +63,21 @@ jobs:
           console.log('Exact original ZIP parser PASS',a.digest,'runtime files='+a.files.size,'DOS names='+special.join(','));
           JS
           timeout 210s node experiments/t01/real-smoke.mjs "$RUNNER_TEMP/t01/site" "$RUNNER_TEMP/t01-original/tyrian21.zip"
+
+      - name: Assemble and verify exact data-free release and corresponding source
+        if: github.head_ref == 'lab/t01c-r3-release' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          set -euo pipefail
+          python3 experiments/t01/release.py assemble "$RUNNER_TEMP/t01" "$RUNNER_TEMP/qualified-release"
+          mkdir "$RUNNER_TEMP/release-upload"
+          tar -czf "$RUNNER_TEMP/release-upload/classic-t01c-r3.tar.gz" -C "$RUNNER_TEMP/qualified-release" qualification.json site
+          test "$(stat -c %s "$RUNNER_TEMP/release-upload/classic-t01c-r3.tar.gz")" -lt 25000000
+      - name: Retain the verified engine AND corresponding source together
+        if: github.head_ref == 'lab/t01c-r3-release' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: classic-t01c-r3-site
+          path: ${{ runner.temp }}/release-upload/classic-t01c-r3.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

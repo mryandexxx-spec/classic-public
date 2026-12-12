@@ -1,0 +1,82 @@
+name: Publish qualified Tyrian candidate
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: 'Successful qualification CI run ID (T01C-R3)'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: classic-pages
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch exact qualified artifact and verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.candidate_run }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          work="$RUNNER_TEMP/release"
+          mkdir "$work"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$work/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" > "$work/artifacts.json"
+          artifact_id=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="classic-t01c-r3-site" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" > "$work/artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$work/artifact.zip"
+          # Read ONLY provenance from the bounded artifact; never run its code.
+          python3 - "$work/artifact.zip" "$work/meta" <<'PY'
+          import sys,importlib.util,json
+          from pathlib import Path
+          s=importlib.util.spec_from_file_location("release",Path("experiments/t01/release.py"))
+          m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+          q=m.read_bundle(Path(sys.argv[1]),Path(sys.argv[2]))
+          assert type(q["pr"]) is int and type(q["attempt"]) is int and q["run"]==int(__import__("os").environ["RUN_ID"])
+          import re
+          assert re.fullmatch("[a-f0-9]{40}",q["preview"])
+          PY
+          pr=$(jq -er .pr "$work/meta/qualification.json")
+          preview=$(jq -er .preview "$work/meta/qualification.json")
+          attempt=$(jq -er .attempt "$work/meta/qualification.json")
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > "$work/pr.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/commits/$preview" > "$work/preview.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" > "$work/jobs.json"
+          python3 experiments/t01/release.py deploy-check "$work/artifact.zip" "$work/verified" "$work/artifact.json" "$work/run.json" "$work/pr.json" "$work/preview.json" "$work/jobs.json"
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          mv "$work/verified/site" "$RUNNER_TEMP/publish-site"
+      - name: Upload exact static Pages payload
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          path: ${{ runner.temp }}/publish-site
+  deploy:
+    needs: prepare
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Refuse stale main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+      - name: Deploy exact verified bytes
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

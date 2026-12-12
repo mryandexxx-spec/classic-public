@@ -10,7 +10,8 @@ const allowed = new Set([
   "experiments/t01/README.md", "experiments/t01/build.sh", "experiments/t01/probe.c", "experiments/t01/index.html", "experiments/t01/probe.mjs", "experiments/t01/smoke.mjs",
   "experiments/t01/import.mjs", "experiments/t01/patch-engine.py", "experiments/t01/play.html", "experiments/t01/play.mjs", "experiments/t01/real-smoke.mjs", "tests/t01-import.test.mjs",
   "experiments/t01/save.mjs", "experiments/t01/input.mjs", "experiments/t01/offline.mjs", "experiments/t01/game.webmanifest", "experiments/t01/game-icon.svg", "experiments/t01/game-sw.template.js", "experiments/t01/package.py", "tests/t01-mobile.test.mjs",
-  "experiments/t01/licenses/LGPL-2.1.txt", "experiments/t01/NOTICES.md", "experiments/t01/compile.sh", "experiments/t01/rebuild.sh", "experiments/t01/source-kit.py"
+  "experiments/t01/licenses/LGPL-2.1.txt", "experiments/t01/NOTICES.md", "experiments/t01/compile.sh", "experiments/t01/rebuild.sh", "experiments/t01/source-kit.py",
+  "experiments/t01/release-policy.json", "experiments/t01/sources.html", "experiments/t01/release.py", "tests/t01-release.test.py", ".github/workflows/publish-t01.yml"
 ]);
 
 export function checkBootstrap(registry, paths) {

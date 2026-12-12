@@ -35,7 +35,18 @@ rebuild the engine and OPL library and reverse engineer the combined program
 to debug your modifications under the applicable licenses. There is no DRM,
 signature restriction or requirement to use our server. No warranty.
 
-The local R2 source kit is a qualification candidate. It is not approval of
-public binary distribution. Do not publish any binary until the generated
-link map, complete source and notices inventory, rebuild/relink results and
-exact artifact hashes have passed the release review.
+## T01C-R3 corresponding-source delivery
+
+See sources.html for both version-specific archives (not precached).
+The exact release.json records SHA-256 for each served file and archive.
+The runtime source archive contains the actually linked SDL2 and Emscripten
+runtime source paths and original license notices. Generated JS carries the
+Emscripten license notice. The seven reviewed linked archives and their
+source mapping are recorded in release-policy.json and linked-archives.json.
+dlmalloc 2.8.6 by Doug Lea was dedicated to the public domain under CC0;
+Emscripten changes retain MIT/NCSA terms. LLVM compiler-rt retains Apache
+2.0 with LLVM exceptions. All source-specific terms and notices remain in
+the corresponding-source archives. No original data is included.
+The full source, including modified OPL relink recipe, is supplied together
+with the exact executable as the GPL/LGPL source-distribution route. This is
+a technical candidate, not an official product or warranty.
