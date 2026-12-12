@@ -78,6 +78,7 @@ for p in sorted((kit/"engine"/"src").iterdir()):
     else: kind="repository-level or manual review"
     source_audit.append({"name":p.name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"headerClass":kind})
 assert len(source_audit)==102
+assert sorted(p.name for p in (kit/"engine"/"src").iterdir() if p.read_text(errors="replace").startswith("/* "+policy["modificationNotice"]))==policy["modifiedEngineFiles"],"modified source notices"
 (kit/"engine-inventory.json").write_text(json.dumps(source_audit,indent=2)+"\n")
 counts={}
 for row in source_audit: counts[row["headerClass"]]=counts.get(row["headerClass"],0)+1

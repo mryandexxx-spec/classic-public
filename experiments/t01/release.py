@@ -53,6 +53,8 @@ def verify_sources(folder):
     require(len(rows)==102 and len({x["name"] for x in rows})==102,"engine source count")
     require(set(x["name"] for x in rows)=={n.split("/")[-1] for n in e if re.fullmatch(r"engine/src/[^/]+\.[ch]",n)},"engine source inventory mismatch")
     for row in rows: require(sha(e["engine/src/"+row["name"]])==row["sha256"],"engine source digest")
+    marked=sorted(row["name"] for row in rows if e["engine/src/"+row["name"]].startswith(("/* "+POL["modificationNotice"]).encode()))
+    require(marked==POL["modifiedEngineFiles"],"GPL modification notices missing")
     require(set(json.loads(e["linked-libraries.json"]))==set(POL["libraries"]),"unreviewed linked library")
     archives=json.loads(e["linked-archives.json"])
     require(set(archives)==set(POL["libraries"]) and all(x["objects"]>0 and re.fullmatch("[0-9a-f]{64}",x["sha256"]) for x in archives.values()),"missing linked archive evidence")

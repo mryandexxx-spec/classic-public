@@ -55,5 +55,15 @@
     "runtime-source.tar.gz"
   ],
   "originalDataIncluded": false,
-  "emscriptenAuthorsBlob": "aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1"
+  "emscriptenAuthorsBlob": "aa0e91eebc7ef73a4f56ea8ee59fdd32199d46b1",
+  "modifiedEngineFiles": [
+    "config.c",
+    "game_menu.c",
+    "keyboard.c",
+    "mainint.c",
+    "menus.c",
+    "platform_emscripten.c",
+    "tyrian2.c"
+  ],
+  "modificationNotice": "Modified by CLASSIC, 2026-12-12."
 }
