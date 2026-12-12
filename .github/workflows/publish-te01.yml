@@ -1,4 +1,4 @@
-name: Publish qualified Enhanced E1.3
+name: Publish qualified Enhanced E1.3-R1
 on:
   workflow_dispatch:
     inputs:
@@ -36,7 +36,7 @@ jobs:
           mkdir "$work"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN" > "$work/run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN/artifacts?per_page=100" > "$work/artifacts.json"
-          aid=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="te01-e1.3-publication-proof" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
+          aid=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="te01-e1.3-r1-publication-proof" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid" > "$work/artifact.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > "$work/proof.zip"
           python3 experiments/te01/admission.py extract "$work/proof.zip" "$work/proof"

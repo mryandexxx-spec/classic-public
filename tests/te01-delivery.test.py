@@ -31,7 +31,7 @@ class Boundary(unittest.TestCase):
     with tempfile.TemporaryDirectory() as td:
         p=Path(td)/"bad.tar.gz";p.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError,"qualified artifact digest"):m.unpack_previous(p,Path(td)/"out")
-    self.assertTrue(m.source_url().endswith("/classic-tyrian-enhanced-e1.3/te01-e1.3-engine-source.tar.xz"))
+    self.assertTrue(m.source_url().endswith("/classic-tyrian-enhanced-e1.3-r1/te01-e1.3-r1-engine-source.tar.xz"))
  def test_previous_direct_source_metadata_and_bytes(self):
     from unittest.mock import patch
     with tempfile.TemporaryDirectory() as td:

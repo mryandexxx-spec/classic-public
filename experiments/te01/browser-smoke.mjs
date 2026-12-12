@@ -188,7 +188,7 @@ try{
      assert.equal(await ev('navigator.onLine'),false);
      return {build:c.build,cache:c.cacheVersion,revision:c.checkpoint.revision};
    }
-   const priorBuild=nativeExtended?'TE01-e1.1':'TE01-e1';
+   const priorBuild=visualRepair?'TE01-e1.3':nativeExtended?'TE01-e1.1':'TE01-e1';
    const rollback=await changeVersion(previous,priorBuild),updated=await changeVersion(enhanced,enhancedBuild);
    console.log('TE01 actual Enhanced '+enhancedBuild+'→'+priorBuild+'→'+enhancedBuild+' rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
  }
