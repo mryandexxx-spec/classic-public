@@ -17,7 +17,7 @@ def rep(n,a,b,count=1):
     p=DEST/n;s=p.read_text()
     assert s.count(a)==count,(n,a,s.count(a),count)
     p.write_text(s.replace(a,b))
-for name in ["enhanced.mjs","enhanced.css"]:
+for name in ["enhanced.mjs","enhanced.css","offline.mjs","game-sw.template.js"]:
     shutil.copy2(HERE/name,DEST/name)
 rep("import.mjs","classic-tyrian21-original-v1","classic-tyrian21-enhanced-original-v1")
 rep("save.mjs","/classic-tyrian21-classic-v1","/classic-tyrian21-enhanced-v1")
@@ -25,10 +25,9 @@ rep("save.mjs","classic-tyrian21-classic-checkpoints-v1","classic-tyrian21-enhan
 rep("save.mjs","edition:'classic'","edition:'enhanced'")
 rep("save.mjs","x.edition==='classic'","x.edition==='enhanced'")
 rep("mobile-ui.mjs","classic-tyrian21-mobile-v1","classic-tyrian21-enhanced-mobile-v1")
-rep("game-sw.template.js","classic-tyrian21-engine-","classic-tyrian21-enhanced-engine-")
 rep("package.py",'"edition":"classic"','"edition":"enhanced"')
-rep("game.webmanifest",'"name":"CLASSIC · Tyrian 2.1 (Lab)","short_name":"Tyrian Lab"','"name":"CLASSIC · Tyrian Enhanced","short_name":"Tyrian E1.3-r1"')
-edition={"schema":1,"id":"tyrian21","edition":"enhanced","release":"te01-e1.3-r1","scope":"./","nativeSave":"/classic-tyrian21-enhanced-v1","checkpointDB":"classic-tyrian21-enhanced-checkpoints-v1","archiveDB":"classic-tyrian21-enhanced-original-v1","prefs":"classic-tyrian21-enhanced-mobile-v1","cachePrefix":"classic-tyrian21-enhanced-engine-","backupEdition":"enhanced","classicTree":"abafa561de0c3859b942906a6f70aa94e0c48c10"}
+rep("game.webmanifest",'"name":"CLASSIC · Tyrian 2.1 (Lab)","short_name":"Tyrian Lab"','"name":"CLASSIC · Tyrian Enhanced","short_name":"Tyrian E1.3-r1-u1"')
+edition={"schema":1,"id":"tyrian21","edition":"enhanced","release":"te01-e1.3-r1-u1","scope":"./","nativeSave":"/classic-tyrian21-enhanced-v1","checkpointDB":"classic-tyrian21-enhanced-checkpoints-v1","archiveDB":"classic-tyrian21-enhanced-original-v1","prefs":"classic-tyrian21-enhanced-mobile-v1","cachePrefix":"classic-tyrian21-enhanced-engine-","backupEdition":"enhanced","classicTree":"abafa561de0c3859b942906a6f70aa94e0c48c10"}
 (DEST/"edition.json").write_text(json.dumps(edition,indent=2)+"\n")
 rep("patch-engine.py","/classic-tyrian21-classic-v1","/classic-tyrian21-enhanced-v1",2)
 p=DEST/"patch-engine.py";s=p.read_text();i=s.index("# GPL v2 section 2(a):");p.write_text(s[:i]+(HERE/"native-patch.py").read_text()+"\n"+s[i:])
@@ -36,15 +35,23 @@ rep("patch-engine.py","Original load/menu/shot evidence and bounded relative tou
 rep("patch-engine.py","Title/menu/level input evidence and explicit mobile pause request.","Title/menu/level input, mobile pause, Enhanced native telemetry and level events.")
 rep("patch-engine.py","Independent save namespace, managed storage and action-key mapping.","Independent Enhanced save namespace, managed storage and action-key mapping.")
 rep("play.mjs","import {setupOffline} from './offline.mjs';","import {setupOffline} from './offline.mjs';\nimport {createCockpit} from './enhanced.mjs';")
-rep("play.mjs","build:'T01C-r4'","build:'TE01-e1.3-r1'")
+rep("play.mjs","build:'T01C-r4'","build:'TE01-e1.3-r1-u1'")
 rep("play.mjs","tyrian21-classic-save.json","tyrian21-enhanced-save.json")
+rep("play.mjs","void setupOffline(report,s=>$('offline').textContent=s).catch(e=>{report.offline='not-ready';$('offline').textContent=e.message});",'''const canApplyUpdate=()=>!started&&!busy&&!saveBlocked&&['ready','needs-data'].includes(report.phase);
+void setupOffline(report,s=>$('offline').textContent=s,{
+  button:$('updateAction'),onUpdate:s=>$('updateStatus').textContent=s,canApply:canApplyUpdate,
+  lock:()=>{if(!canApplyUpdate())return false;busy=true;start.disabled=true;input.disabled=true;return true},
+  flush:async()=>{await saveQueue;return !saveBlocked},
+  unlock:()=>{busy=false;input.disabled=false;start.disabled=!prepared;backupButtons()}
+}).catch(e=>{$('updateStatus').textContent='Ошибка проверки обновления: '+e.message});''')
+rep("play.html",'<div id="offline" role="status">Проверка офлайн-пакета…</div>','<div id="offline" role="status">Проверка офлайн-пакета…</div><small id="updateStatus" role="status">Проверка обновлений…</small><button id="updateAction">Проверить обновления</button>')
 rep("play.mjs","t01TouchControls:true,t01LogicalCanvas:true","teAuto:cockpit.auto,teFrame:cockpit.frame,teShip:cockpit.ship,teWeapon:cockpit.weapon,teLevelStart:cockpit.levelStart,teAdvance:cockpit.advance,teAutoShot:cockpit.assisted,teLanguage:cockpit.nativeLanguage,teRuLocale:cockpit.nativeLocale,teRuFont:cockpit.nativeFont,teRuRaster:cockpit.nativeRaster,teRuDraw:cockpit.nativeDraw,\n      t01TouchControls:true,t01LogicalCanvas:true")
 rep("play.mjs","document.body.classList.remove('live');if(name==='pause')","document.body.classList.remove('live');cockpit.menu(name);if(name==='pause')")
 rep("play.mjs","function openOptions(){reset();","function openOptions(){reset();cockpit.flush();cockpit.cards();")
 rep("play.mjs","applyPrefs();refreshActions();\ntry{busy=true;","const cockpit=createCockpit({report,storage:localStorage,isSettings:()=>!$('settingsPanel').hidden});\napplyPrefs();refreshActions();\ntry{busy=true;")
-rep("play.html","<title>CLASSIC / Tyrian T01C-R4</title>","<title>CLASSIC / Tyrian Enhanced E1.3-r1</title>")
+rep("play.html","<title>CLASSIC / Tyrian T01C-R4</title>","<title>CLASSIC / Tyrian Enhanced E1.3-r1-u1</title>")
 rep("play.html",'<link rel="stylesheet" href="./mobile.css">','<link rel="stylesheet" href="./mobile.css"><link rel="stylesheet" href="./enhanced.css">')
-rep("play.html","CLASSIC MOBILE · TYRIAN 2.1 / R4","CLASSIC MOBILE · ENHANCED / E1.3-r1")
+rep("play.html","CLASSIC MOBILE · TYRIAN 2.1 / R4","CLASSIC MOBILE · ENHANCED / E1.3-r1-u1")
 rep("play.html","<h1>Tyrian 2.1</h1>","<h1>Tyrian Enhanced</h1>")
 rep("play.html","Оригинальная классика. Ресурсы импортируются на этом устройстве, без отправки на сервер.","Отдельная улучшенная редакция. Прогресс Classic не переносится. Выбери тот же оригинальный ZIP локально.")
 rep("play.html",'<div id="pad"><div id="joy"', '''<div id="pad"><div id="teHud" hidden><div class="hudline">Щит <strong id="teShield"></strong></div><progress id="teShieldBar"></progress><div class="hudline">Броня <strong id="teArmor"></strong></div><progress id="teArmorBar"></progress><div class="hudline">Энергия <strong id="tePower"></strong></div><progress id="tePowerBar"></progress><div id="teCash"></div><div id="teAutoState"></div></div><div id="joy"''')
@@ -55,13 +62,13 @@ rep("play.html",'<p class="hint">Оригинальные правила Tyrian 
 rep("build.sh",'"$ROOT/mobile.css" "$OUT/site/"','"$ROOT/mobile.css" "$ROOT/enhanced.mjs" "$ROOT/enhanced.css" "$ROOT/edition.json" "$OUT/site/"')
 rep("rebuild.sh","mobile-ui.mjs mobile.css THIRD-PARTY-NOTICES.txt","mobile-ui.mjs mobile.css enhanced.mjs enhanced.css edition.json THIRD-PARTY-NOTICES.txt")
 rep("source-kit.py",'"sources.html","mobile-ui.mjs","mobile.css"]','"sources.html","mobile-ui.mjs","mobile.css","enhanced.mjs","enhanced.css","edition.json"]')
-rep("source-kit.py","CLASSIC / T01C-R3: retained notices.","CLASSIC / TE01-E1.3-r1: retained notices.")
+rep("source-kit.py","CLASSIC / T01C-R3: retained notices.","CLASSIC / TE01-E1.3-r1-u1: retained notices.")
 rep("package.py",'"sources.html","mobile-ui.mjs","mobile.css"]','"sources.html","mobile-ui.mjs","mobile.css","enhanced.mjs","enhanced.css","edition.json"]')
-p=DEST/"release-policy.json";pol=json.loads(p.read_text());pol["release"]="te01-e1.3-r1";pol["edition"]="enhanced";pol.pop("previous");pol["runtimeFiles"]+=["enhanced.mjs","enhanced.css","edition.json"];pol["modifiedEngineFiles"]=sorted(pol["modifiedEngineFiles"]+["font.c","font.h","fonthand.c","fonthand.h","helptext.c","helptext.h","opentyr.c","sprite.c","sprite.h"]);p.write_text(json.dumps(pol,indent=2)+"\n")
-p=DEST/"NOTICES.md";s=p.read_text();p.write_text(s.split("## T01C-R4 corresponding-source delivery")[0]+"""## TE01-E1.3-r1
+p=DEST/"release-policy.json";pol=json.loads(p.read_text());pol["release"]="te01-e1.3-r1-u1";pol["edition"]="enhanced";pol.pop("previous");pol["runtimeFiles"]+=["enhanced.mjs","enhanced.css","edition.json"];pol["modifiedEngineFiles"]=sorted(pol["modifiedEngineFiles"]+["font.c","font.h","fonthand.c","fonthand.h","helptext.c","helptext.h","opentyr.c","sprite.c","sprite.h"]);p.write_text(json.dumps(pol,indent=2)+"\n")
+p=DEST/"NOTICES.md";s=p.read_text();p.write_text(s.split("## T01C-R4 corresponding-source delivery")[0]+"""## TE01-E1.3-r1-u1
 Independent Enhanced adaptation; original archive not included. Russian functional menu labels and new Cyrillic glyph shapes are independently authored. Original glyph lookalikes are reused only in local memory; no original font or resource files are distributed. Original story/resource translations are not included. Optional autofire uses native normal weapon path, not special actions. Original licenses, exact source and runtime source are beside the candidate, including the native patches and build/relink recipes. No warranty. Candidate only, not a deployed release.
 """)
-(DEST/"sources.html").write_text('''<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TE01-E1.3-r1 исходники</title><body><h1>Tyrian Enhanced E1.3-r1: исходники</h1><p>Неофициальная адаптация. Оригинальные данные не включены.</p><p><a href="./source/te01-e1.3-r1/engine-source.tar.gz">Исходники движка и оболочки</a></p><p><a href="./source/te01-e1.3-r1/runtime-source.tar.gz">Исходники зависимостей</a></p><p><a href="./release.json">Состав и SHA-256</a></p><p><a href="./COPYING">GPL</a> · <a href="./LGPL-2.1.txt">LGPL</a> · <a href="./THIRD-PARTY-NOTICES.txt">Уведомления</a> · <a href="./NOTICES.md">Авторы</a></p></body></html>''')
+(DEST/"sources.html").write_text('''<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TE01-E1.3-r1-u1 исходники</title><body><h1>Tyrian Enhanced E1.3-r1-u1: исходники</h1><p>Неофициальная адаптация. Оригинальные данные не включены.</p><p><a href="./source/te01-e1.3-r1-u1/engine-source.tar.gz">Исходники движка и оболочки</a></p><p><a href="./source/te01-e1.3-r1-u1/runtime-source.tar.gz">Исходники зависимостей</a></p><p><a href="./release.json">Состав и SHA-256</a></p><p><a href="./COPYING">GPL</a> · <a href="./LGPL-2.1.txt">LGPL</a> · <a href="./THIRD-PARTY-NOTICES.txt">Уведомления</a> · <a href="./NOTICES.md">Авторы</a></p></body></html>''')
 # Reuse the qualified source-archive checks, not the Classic release/deploy path.
 p=DEST/"release.py";prefix=p.read_text().split("def verify_game(game):",1)[0];assert "def verify_sources(folder):" in prefix
 p.write_text(prefix+(HERE/"verify-tail.py").read_text())
