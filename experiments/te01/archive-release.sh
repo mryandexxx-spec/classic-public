@@ -57,7 +57,7 @@ publish(){
 }
 cp "$r3" "$store/classic-r3-qualified.zip"
 cp "$classic" "$store/classic-r4-qualified.zip"
-cp "$enhanced" "$store/te01-e1-qualified.zip"
+cp "$enhanced" "$store/te01-e1.1-qualified.zip"
 publish r3 "$store/classic-r3-qualified.zip"
 publish classic "$store/classic-r4-qualified.zip"
-publish enhanced "$store/te01-e1-qualified.zip" "$work/te01-e1-paired.tar.gz" "$work/proof.json"
+publish enhanced "$store/te01-e1.1-qualified.zip" "$work/te01-e1.1-paired.tar.gz" "$work/te01-e1.1-engine-source.tar.xz" "$work/proof.json"

@@ -9,12 +9,13 @@ import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
 const nativeRU=process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=nativeRU?'TE01-e1.1':'TE01-e1';
+const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced;
 const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
 const server=createServer((req,res)=>{try{
  const path=new URL(req.url,'http://127.0.0.1').pathname,m=path.match(/^\/(tyrian|tyrian-enhanced)(\/.*)$/);
  if(!m||!allowed.has(m[2])){res.writeHead(404);res.end();return}
- const root=m[1]==='tyrian'?classic:enhanced;
+ const root=m[1]==='tyrian'?classic:enhancedRoot;
  res.writeHead(200,{'Content-Type':mime[extname(m[2])]||'text/plain','Cache-Control':'no-store'});res.end(readFileSync(join(root,m[2].slice(1))));
 }catch{if(!res.headersSent)res.writeHead(404);res.end()}});
 const profile=mkdtempSync(join(tmpdir(),'te01-'));let chrome,ws;
@@ -94,6 +95,39 @@ try{
  const scopes=await ev("(async()=>{const r=await navigator.serviceWorker.getRegistrations();return r.map(x=>new URL(x.scope).pathname).sort()})()");
  assert.ok(scopes.includes('/tyrian/')&&scopes.includes('/tyrian-enhanced/'));
  const caches=await ev('caches.keys()');assert.ok(caches.some(x=>x.startsWith('classic-tyrian21-engine-'))&&caches.some(x=>x.startsWith('classic-tyrian21-enhanced-engine-')));
+ if(previous){
+   assert.equal(nativeRU,true);
+   const v=root=>JSON.parse(readFileSync(join(root,'package.json'),'utf8')).version;
+   assert.notEqual(v(previous),v(enhanced));
+   await nav('tyrian-enhanced',enhancedBuild);
+   const baseline=await wait('Enhanced rollback baseline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
+   assert.equal(baseline.checkpoint.digest,cold.checkpoint.digest);
+   const online=()=>send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+   const offline=()=>send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+   async function changeVersion(nextRoot,nextBuild){
+     const from=await get();await online();enhancedRoot=nextRoot;
+     await ev("(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();return true})()");
+     await until(()=>ev("(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting)()"),20000);
+     assert.equal((await get()).build,from.build);
+     let next;
+     for(let i=0;i<4;i++){
+       await send('Page.navigate',{url:'about:blank'});await sleep(650);
+       await send('Page.navigate',{url:url('tyrian-enhanced')});
+       next=await wait('version reopen',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
+       if(next.build===nextBuild&&next.cacheVersion===v(nextRoot))break;
+     }
+     assert.equal(next.build,nextBuild);assert.equal(next.cacheVersion,v(nextRoot));assert.notEqual(next.launch,from.launch);
+     assert.equal(next.checkpoint.revision,baseline.checkpoint.revision);assert.equal(next.checkpoint.digest,baseline.checkpoint.digest);
+     assert.equal(next.enhanced.preferences.auto,true);assert.equal(next.enhanced.preferences.language,'original');
+     await offline();await send('Page.reload');
+     const c=await wait('version cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==next.launch);
+     assert.equal(c.build,nextBuild);assert.equal(c.cacheVersion,v(nextRoot));assert.equal(c.checkpoint.revision,baseline.checkpoint.revision);assert.equal(c.checkpoint.digest,baseline.checkpoint.digest);
+     assert.equal(await ev('navigator.onLine'),false);
+     return {build:c.build,cache:c.cacheVersion,revision:c.checkpoint.revision};
+   }
+   const rollback=await changeVersion(previous,'TE01-e1'),updated=await changeVersion(enhanced,enhancedBuild);
+   console.log('TE01 actual Enhanced E1.1→E1→E1.1 rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
+ }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('TE01 same-origin edition isolation, foreign backup refusal and both cold offline checkpoints PASS',JSON.stringify({classicRevision,enhancedRevision:cold.checkpoint.revision,scopes}));
 }finally{ws?.close();chrome?.kill();server.close();await sleep(300);try{rmSync(profile,{recursive:true,force:true})}catch{}}
