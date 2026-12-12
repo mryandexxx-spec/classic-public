@@ -7,16 +7,17 @@ import {tmpdir} from 'node:os';
 import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
-const visualRepair=process.env.EXPECT_NATIVE_RU==='4',nativeExtended=visualRepair||process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=visualRepair?'TE01-e1.3-r1':nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
-const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced;
+const updateRepair=process.env.EXPECT_NATIVE_RU==='5',visualRepair=updateRepair||process.env.EXPECT_NATIVE_RU==='4',nativeExtended=visualRepair||process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=updateRepair?'TE01-e1.3-r1-u1':visualRepair?'TE01-e1.3-r1':nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
+const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced,fixture=null;
 const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
 const server=createServer((req,res)=>{try{
  const path=new URL(req.url,'http://127.0.0.1').pathname,m=path.match(/^\/(tyrian|tyrian-enhanced)(\/.*)$/);
  if(!m||!allowed.has(m[2])){res.writeHead(404);res.end();return}
  const root=m[1]==='tyrian'?classic:enhancedRoot;
- res.writeHead(200,{'Content-Type':mime[extname(m[2])]||'text/plain','Cache-Control':'no-store'});res.end(readFileSync(join(root,m[2].slice(1))));
+ res.writeHead(200,{'Content-Type':mime[extname(m[2])]||'text/plain','Cache-Control':'no-store'});res.end(m[1]==='tyrian-enhanced'&&fixture?.has(m[2])?fixture.get(m[2]):readFileSync(join(root,m[2].slice(1))));
 }catch{if(!res.headersSent)res.writeHead(404);res.end()}});
 const profile=mkdtempSync(join(tmpdir(),'te01-'));let chrome,ws;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -188,9 +189,52 @@ try{
      assert.equal(await ev('navigator.onLine'),false);
      return {build:c.build,cache:c.cacheVersion,revision:c.checkpoint.revision};
    }
-   const priorBuild=visualRepair?'TE01-e1.3':nativeExtended?'TE01-e1.1':'TE01-e1';
+   const priorBuild=updateRepair?'TE01-e1.3-r1':visualRepair?'TE01-e1.3':nativeExtended?'TE01-e1.1':'TE01-e1';
    const rollback=await changeVersion(previous,priorBuild),updated=await changeVersion(enhanced,enhancedBuild);
    console.log('TE01 actual Enhanced '+enhancedBuild+'→'+priorBuild+'→'+enhancedBuild+' rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
+ }
+ if(updateRepair){
+   // Test-only next shell version. The engine and data namespaces are exact.
+   await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+   await nav('tyrian-enhanced',enhancedBuild);
+   const from=await wait('update UI baseline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
+   await wait('initial updater settled',r=>['current','failed','idle'].includes(r.update?.state));
+   const sha=b=>createHash('sha256').update(b).digest('hex');
+   const manifest=JSON.parse(readFileSync(join(enhanced,'package.json'),'utf8'));
+   const page=readFileSync(join(enhanced,'play.html'),'utf8').replace('</head>','<meta name="te-test-update" content="next"></head>');
+   assert.notEqual(page,readFileSync(join(enhanced,'play.html'),'utf8'));
+   const files=manifest.files.filter(x=>x.name!=='game-sw.js').map(x=>x.name==='play.html'?{name:x.name,size:Buffer.byteLength(page),sha256:sha(page)}:x);
+   const version=sha(JSON.stringify(files)+'test-next').slice(0,24);
+   const originalSW=readFileSync(join(enhanced,'game-sw.js'),'utf8');
+   const swText=originalSW.replace(/const VERSION='[^']+', FILES=.*?;\n/,"const VERSION='"+version+"', FILES="+JSON.stringify(files)+";\n");
+   assert.notEqual(swText,originalSW);
+   fixture=new Map([['/game-sw.js',swText],['/play.html','corrupt response']]);
+   await tap('#updateAction');
+   const rejected=await wait('corrupt update rejected',r=>r.update?.state==='failed',30000);
+   assert.equal(rejected.cacheVersion,from.cacheVersion);assert.equal(rejected.launch,from.launch);
+   assert.equal(await ev('document.querySelector(\'meta[name="te-test-update"]\')===null'),true);
+   fixture.set('/play.html',page);
+   await tap('#updateAction');
+   await wait('verified update offered through button',r=>r.update?.state==='ready'&&r.update.version===version,30000);
+   assert.equal((await get()).launch,from.launch);
+   const other=await send('Target.createTarget',{url:url('tyrian-enhanced')});
+   await sleep(1200);await send('Page.bringToFront');
+   await tap('#updateAction');
+   await until(()=>ev('document.querySelector("#updateStatus").textContent.includes("другие окна")'),20000);
+   assert.equal((await get()).launch,from.launch);
+   await send('Target.closeTarget',{targetId:other.targetId});await sleep(700);
+   await tap('#updateAction');
+   const updated=await wait('explicit user update reload',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.offline==='ready'&&r.cacheVersion===version&&r.launch!==from.launch,30000);
+   assert.equal(await ev('document.querySelector(\'meta[name="te-test-update"]\')?.content'),'next');
+   assert.deepEqual(updated.checkpoint,from.checkpoint);assert.deepEqual(updated.enhanced.preferences,from.enhanced.preferences);
+   assert.equal(updated.archive.sha256,from.archive.sha256);
+   await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+   await send('Page.reload');
+   const retained=await wait('updated package cold offline',r=>r.phase==='ready'&&r.offline==='ready'&&r.cacheVersion===version&&r.launch!==updated.launch);
+   assert.deepEqual(retained.checkpoint,from.checkpoint);
+   assert.deepEqual(retained.enhanced.preferences,from.enhanced.preferences);
+   assert.equal(retained.archive.sha256,from.archive.sha256);
+   console.log('TE01 U1 actual button update, corrupt package refusal, second-window guard, restart and cold offline save retention PASS');
  }
  assert.equal(exceptions.length,0,exceptions.join('\n'));
  console.log('TE01 same-origin edition isolation, foreign backup refusal and both cold offline checkpoints PASS',JSON.stringify({classicRevision,enhancedRevision:cold.checkpoint.revision,scopes}));
