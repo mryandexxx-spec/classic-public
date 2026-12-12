@@ -4,7 +4,7 @@ import hashlib,json,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 site=root/"site"
-files=["play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","engine.js","engine.wasm","game.webmanifest","game-icon.svg"]
+files=["play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","engine.js","engine.wasm","game.webmanifest","game-icon.svg","COPYING","NOTICES.md","LGPL-2.1.txt"]
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 inventory=[{"name":n,"size":(site/n).stat().st_size,"sha256":digest(site/n)} for n in files]
 version=hashlib.sha256(json.dumps(inventory,sort_keys=True,separators=(",",":")).encode()).hexdigest()[:24]
