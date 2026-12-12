@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-import {importOriginal,persistOriginal,restoreOriginal} from './import.mjs';
+import {importOriginal,persistOriginal,restoreOriginal,sha256} from './import.mjs';
+import {readCheckpoints,commitCheckpoint,readNative,writeNative,encodeBackup,decodeBackup} from './save.mjs';
+import {inputMixer,directions} from './input.mjs';
+import {setupOffline} from './offline.mjs';
 const $=id=>document.getElementById(id);
 const status=$('status'), start=$('start'), input=$('archive'), canvas=$('canvas');
-const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null,importAttempt:0,stage:'initializing'};
+const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null,importAttempt:0,stage:'initializing',build:'T01C-r1',offline:'checking',checkpoint:{revision:0},launch:crypto.randomUUID(),live:false,player:null,held:[]};
 const lines=[],seen=new Set();
 let engine,valid=null,busy=false,started=false;
+let revision=0,previous=null,savedFiles={},saveQueue=Promise.resolve(),saveBlocked=false;
+const saveNote=s=>{ $('saveStatus').textContent=s;$('liveSave').textContent=s };
+function backupButtons(){const enabled=!!savedFiles['tyrian.sav']&&!saveBlocked;$('exportSave').disabled=!enabled;$('exportBefore').disabled=!enabled;$('backupInput').disabled=!engine||started||saveBlocked;$('restorePrevious').disabled=!engine||started||!previous||saveBlocked}
+function nativeValidate(bytes){if(bytes&&!engine.ccall('t01_save_valid','number',['array','number'],[bytes,bytes.length]))throw Error('Native Tyrian save checksum invalid');}
+async function applySnapshot(files){if(!started)nativeValidate(files['tyrian.sav']);const next=await commitCheckpoint(files,revision);if(next.changed)previous=savedFiles;revision=next.revision;savedFiles=files;report.checkpoint={revision,digest:next.digest};backupButtons();}
+function persistNative(){if(saveBlocked)return;let files;try{files=readNative(engine.FS)}catch(e){saveBlocked=true;saveNote('Ошибка сохранения: '+e.message);return}saveNote('Сохранение…');saveQueue=saveQueue.then(async()=>{if(saveBlocked)return;await applySnapshot(files);saveNote('Сохранено')}).catch(e=>{saveBlocked=true;report.saveError=e.message;backupButtons();saveNote('Сохранение заблокировано: '+e.message)})}
+async function exportSave(){try{await saveQueue;if(saveBlocked||!savedFiles['tyrian.sav'])throw Error('Нет подтверждённого сохранения');const raw=await encodeBackup(savedFiles['tyrian.sav']);const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='tyrian21-classic-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);report.exported=true;}catch(e){saveNote(e.message)}}
+$('exportSave').onclick=exportSave;$('exportBefore').onclick=exportSave;
+$('backupInput').onchange=async e=>{if(started||busy||saveBlocked||!engine)return;const file=e.target.files[0];if(!file)return;busy=true;start.disabled=true;try{if(file.size>10000)throw Error('Слишком большой файл');const bytes=await decodeBackup(await file.text());nativeValidate(bytes);await applySnapshot({...savedFiles,'tyrian.sav':bytes});writeNative(engine.FS,savedFiles);saveNote('Копия восстановлена');report.importedSave=true}catch(e){report.backupError=e.message;saveNote('Импорт отклонён: '+e.message)}finally{busy=false;start.disabled=false;e.target.value=''}};
+$('restorePrevious').onclick=async()=>{if(started||busy||!previous||saveBlocked||!engine)return;busy=true;start.disabled=true;try{await applySnapshot(previous);writeNative(engine.FS,savedFiles);saveNote('Предыдущая копия восстановлена');report.rolledBackSave=true}catch(e){saveNote(e.message)}finally{busy=false;start.disabled=false}};
+$('copyReport').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(report,null,2));saveNote('Отчёт скопирован')}catch{saveNote('Не удалось скопировать отчёт')}};
+void setupOffline(report,s=>$('offline').textContent=s).catch(e=>{report.offline='not-ready';$('offline').textContent=e.message});
 function fail(e){const msg=String(e?.message||e);report.errors.push(msg);report.phase='error';status.textContent=msg;$('error').textContent=msg;$('error').hidden=false}
 function note(s){status.textContent=s}
 function bounded(p,ms,label){let t;return Promise.race([p,new Promise((_,no)=>{t=setTimeout(()=>no(Error(label+' timeout')),ms)})]).finally(()=>clearTimeout(t))}
@@ -37,11 +52,14 @@ async function prepare(data,restored){
       print:s=>{lines.push(String(s));report.loadedDemo=lines.some(l=>l.includes("loaded demo '"))},
       printErr:s=>{lines.push(String(s));if(/error: failed|Aborted\(/i.test(String(s)))report.errors.push(String(s))},
       locateFile:p=>new URL(p,location.href).href,
-      t01TitleReady:()=>{report.titleVisits++;report.phase='title'},
-      t01LevelTick:()=>{report.levelTicks++;report.phase='level'}
+      t01ManagedStorage:true,t01Persist:persistNative,
+      showFatalOverlay:msg=>fail(Error(msg)),showQuitOverlay:()=>{report.phase='quit';releaseAll();$('setup').hidden=false;$('controls').hidden=true;note('Игра завершена. Закрой и открой приложение заново.');start.disabled=true},
+      t01TitleReady:()=>{report.titleVisits++;report.phase='title';report.live=false;document.body.classList.remove('live')},
+      t01LevelTick:(demo,x,y)=>{report.levelTicks++;report.phase='level';report.live=!demo;report.player={x,y};document.body.classList.toggle('live',!demo)}
     }),20000,'engine init');
   }
   const fs=engine.FS;
+  const state=await readCheckpoints();revision=state.revision;savedFiles=state.files;previous=state.previous;nativeValidate(savedFiles['tyrian.sav']);writeNative(fs,savedFiles);report.checkpoint={revision,digest:state.digest};backupButtons();
   if(!fs.analyzePath('/data').exists)fs.mkdir('/data');
   for(const n of fs.readdir('/data'))if(n!=='.'&&n!=='..')fs.unlink('/data/'+n);
   for(const [name,bytes] of data.files)fs.writeFile('/data/'+name,bytes);
@@ -55,21 +73,33 @@ async function load(file){
 }
 input.addEventListener('change',()=>{if(input.files[0])void load(input.files[0])});
 start.addEventListener('click',()=>{
-  if(started||!valid||!engine||busy)return;started=true;report.phase='starting';$('setup').hidden=true;$('controls').hidden=false;
+  if(started||!valid||!engine||busy)return;started=true;backupButtons();report.phase='starting';$('setup').hidden=true;$('controls').hidden=false;
   const args=['--no-xmas','--no-joystick'];
   // CI only: disable audio to make rendering/gameplay smoke independent of
   // headless audio devices. Normal launch retains original audio.
   if(new URLSearchParams(location.search).get('smoke')==='1')args.push('--no-sound');
   try{Promise.resolve(engine.callMain(args)).catch(e=>{if(e!=='unwind')fail(e)})}catch(e){if(e!=='unwind')fail(e)}
 });
-const held=new Map();
 function press(k,down){if(!engine||!started)return;try{engine._vpad_set_key(k,down?1:0)}catch(e){fail(e)}}
-function release(id){const k=held.get(id);if(k!==undefined){held.delete(id);if(![...held.values()].includes(k))press(k,false)}}
+const mixer=inputMixer(press);
+const update=(id,keys)=>{mixer.update(id,keys);report.held=mixer.held()};
+const release=id=>update(id,[]);
+const releaseAll=()=>{mixer.releaseAll();report.held=[];$('joy').style.setProperty('--jx','0px');$('joy').style.setProperty('--jy','0px')};
 for(const button of document.querySelectorAll('[data-key]')){
-  button.addEventListener('pointerdown',e=>{e.preventDefault();const k=Number(button.dataset.key);if(!held.has(e.pointerId)){if(![...held.values()].includes(k))press(k,true);held.set(e.pointerId,k)}try{button.setPointerCapture(e.pointerId)}catch{}});
+  button.addEventListener('pointerdown',e=>{e.preventDefault();update(e.pointerId,[Number(button.dataset.key)]);try{button.setPointerCapture(e.pointerId)}catch{}});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,e=>release(e.pointerId));
 }
-const releaseAll=()=>{for(const id of [...held.keys()])release(id)};
-window.addEventListener('blur',releaseAll);window.addEventListener('pagehide',releaseAll);document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll()});
+const joy=$('joy');
+let joyId=null;
+function moveJoy(e){
+  const r=joy.getBoundingClientRect(),dx=(e.clientX-r.left-r.width/2)/(r.width/2),dy=(e.clientY-r.top-r.height/2)/(r.height/2);
+  const n=Math.max(1,Math.hypot(dx,dy));joy.style.setProperty('--jx',(dx/n*28)+'px');joy.style.setProperty('--jy',(dy/n*28)+'px');
+  update(e.pointerId,directions(dx,dy));
+}
+joy.addEventListener('pointerdown',e=>{if(joyId!==null)return;e.preventDefault();joyId=e.pointerId;try{joy.setPointerCapture(e.pointerId)}catch{}moveJoy(e)});
+joy.addEventListener('pointermove',e=>{if(joyId===e.pointerId)moveJoy(e)});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])joy.addEventListener(type,e=>{if(joyId!==e.pointerId)return;joyId=null;release(e.pointerId);joy.style.setProperty('--jx','0px');joy.style.setProperty('--jy','0px')});
+const reset=()=>{joyId=null;releaseAll()};
+window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
 try{busy=true;const data=await restoreOriginal();if(data)await prepare(data,true);else{report.phase='needs-data';note('Выбери официальный архив Tyrian 2.1.')}}
 catch(e){fail(e)}finally{busy=false}

@@ -33,3 +33,17 @@ anchor="level_loop:\n"
 assert s.count(anchor)==1
 s=s.replace(anchor,anchor+"\n#ifdef __EMSCRIPTEN__\n\tEM_ASM({ if (Module['t01LevelTick']) Module['t01LevelTick'](); });\n#endif\n")
 p.write_text(s)
+
+# T01C storage bridge. Mark the shell-owned directory ready before main;
+# the engine continues to use its original files and checkpoint calls.
+replace("src/platform_emscripten.c","void em_init_filesystem(void)\n{","void em_init_filesystem(void)\n{\n\tif (EM_ASM_INT({ return Module['t01ManagedStorage'] ? 1 : 0; })) return;",1)
+replace("src/platform_emscripten.c","void em_persist_filesystem(void)\n{","void em_persist_filesystem(void)\n{\n\tif (EM_ASM_INT({ if (Module['t01Persist']) { Module['t01Persist'](); return 1; } return 0; })) return;",1)
+# Validate native saves before they enter the legacy loader; no change to
+# encryption/checksum algorithm. Guard a short read in the original loader.
+replace("src/config.c","invalid = !decryptSaveData(data);","invalid = size != sizeof(data) || !decryptSaveData(data);",1)
+p=root/"src/config.c"
+s=p.read_text()
+s+="\n#ifdef __EMSCRIPTEN__\nint t01_save_valid(const unsigned char *src, unsigned int size)\n{\n\tUint8 data[SAVE_FILE_SIZE + 4];\n\tif (size != sizeof(data)) return 0;\n\tmemcpy(data, src, sizeof(data));\n\treturn decryptSaveData(data);\n}\n#endif\n"
+p.write_text(s)
+# Report actual live-vs-demo state and ship coordinates without changing rules.
+replace("src/tyrian2.c","EM_ASM({ if (Module['t01LevelTick']) Module['t01LevelTick'](); });","EM_ASM({ if (Module['t01LevelTick']) Module['t01LevelTick']($0,$1,$2); }, play_demo, player[0].x, player[0].y);",1)
