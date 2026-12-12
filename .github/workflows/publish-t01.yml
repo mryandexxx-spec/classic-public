@@ -3,9 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run:
-        description: 'Successful qualification CI run ID (T01C-R3)'
+        description: 'Successful qualification CI run ID (T01C-R4)'
         required: true
         type: string
+      deployment:
+        description: 'Deploy R4, or restore exact R3 while keeping both source versions'
+        type: choice
+        required: true
+        default: candidate
+        options:
+          - candidate
+          - rollback
 permissions:
   contents: read
   actions: read
@@ -25,6 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.candidate_run }}
+          DEPLOYMENT: ${{ inputs.deployment }}
         run: |
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
@@ -33,7 +42,7 @@ jobs:
           mkdir "$work"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$work/run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" > "$work/artifacts.json"
-          artifact_id=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="classic-t01c-r3-site" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
+          artifact_id=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="classic-t01c-r4-site" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" > "$work/artifact.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$work/artifact.zip"
           # Read ONLY provenance from the bounded artifact; never run its code.
@@ -55,7 +64,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" > "$work/jobs.json"
           python3 experiments/t01/release.py deploy-check "$work/artifact.zip" "$work/verified" "$work/artifact.json" "$work/run.json" "$work/pr.json" "$work/preview.json" "$work/jobs.json"
           test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          mv "$work/verified/site" "$RUNNER_TEMP/publish-site"
+          case "$DEPLOYMENT" in
+            candidate) mv "$work/verified/site" "$RUNNER_TEMP/publish-site" ;;
+            rollback) python3 experiments/t01/release.py prepare-rollback "$work/verified/site" "$RUNNER_TEMP/publish-site" ;;
+            *) exit 1 ;;
+          esac
       - name: Upload exact static Pages payload
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:

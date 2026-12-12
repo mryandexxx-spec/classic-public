@@ -143,15 +143,59 @@ p.write_text(s)
 # virtual pad. Keep upstream relative-mouse behavior in other callers.
 replace("src/keyboard.c","void mouseSetRelative(bool enable)\n{","void mouseSetRelative(bool enable)\n{\n#ifdef __EMSCRIPTEN__\n\tif (EM_ASM_INT({ return Module['t01TouchControls'] ? 1 : 0; })) enable=false;\n#endif",1)
 
+
+# R4 keeps the native logical framebuffer and mouse mapping 320x200;
+# CSS owns physical viewport/aspect. Suppress native fullscreen for this shell.
+replace("src/video.c","int w = EM_ASM_INT({ return window.innerWidth | 0; });","int w = EM_ASM_INT({ return Module['t01LogicalCanvas'] ? 320 : window.innerWidth | 0; });",1)
+replace("src/video.c","int h = EM_ASM_INT({ return window.innerHeight | 0; });","int h = EM_ASM_INT({ return Module['t01LogicalCanvas'] ? 200 : window.innerHeight | 0; });",1)
+replace("src/video.c","void reinit_fullscreen(int new_display)\n{","void reinit_fullscreen(int new_display)\n{\n#ifdef __EMSCRIPTEN__\n\tif (EM_ASM_INT({ return Module['t01LogicalCanvas'] ? 1 : 0; })) { fullscreen_display=-1; SDL_SetWindowSize(main_window,320,200); return; }\n#endif",1)
+replace("src/video.c","static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)\n{","static void calc_dst_render_rect(SDL_Surface *const src_surface, SDL_Rect *const dst_rect)\n{\n#ifdef __EMSCRIPTEN__\n\tif (EM_ASM_INT({ return Module['t01LogicalCanvas'] ? 1 : 0; })) { *dst_rect=(SDL_Rect){0,0,320,200}; return; }\n#endif",1)
+# Use original menu mouse event path and actual configured native action keys.
+p=root/"src/keyboard.c"
+p.write_text(p.read_text()+"""
+#ifdef __EMSCRIPTEN__
+void t01_menu_tap(int x, int y)
+{
+	if(x<0 || x>=320 || y<0 || y>=200) return;
+	Sint32 wx=x, wy=y;
+	mapScreenPointToWindow(&wx,&wy);
+	SDL_Event ev;
+	SDL_zero(ev);
+	ev.type=SDL_MOUSEBUTTONDOWN;
+	ev.button.button=SDL_BUTTON_LEFT;
+	ev.button.state=SDL_PRESSED;
+	ev.button.x=wx; ev.button.y=wy;
+	SDL_PushEvent(&ev);
+	ev.type=SDL_MOUSEBUTTONUP;
+	ev.button.state=SDL_RELEASED;
+	SDL_PushEvent(&ev);
+}
+#endif
+""")
+p=root/"src/platform_emscripten.c"
+p.write_text(p.read_text()+"""
+#ifdef __EMSCRIPTEN__
+int t01_action_scancode(int action)
+{
+	return (action>=0 && action<8) ? keySettings[action] : SDL_SCANCODE_UNKNOWN;
+}
+#endif
+""")
+# Native movement limits and physics remain unchanged. Consume relative touch
+# delta only in live solo play (not original demos or demo recording).
+replace("src/mainint.c","\t\t\t\t/* keyboard input */","\t\t\t\t#ifdef __EMSCRIPTEN__\n\t\t\t\tif (!play_demo && !record_demo && !twoPlayerMode && playerNum_ == 1) {\n\t\t\t\t\tint touch=EM_ASM_INT({ return Module['t01TakeDrag'] ? Module['t01TakeDrag']() : 0; });\n\t\t\t\t\tmouseXC += (Sint8)(touch & 255); mouseYC += (Sint8)((touch >> 8) & 255);\n\t\t\t\t}\n\t\t\t\t#endif\n\t\t\t\t/* keyboard input */",1)
+replace("src/tyrian2.c","Module['t01TitleReady'](); });","Module['t01TitleReady']($0); }, selectedIndex);",1)
+replace("src/tyrian2.c","if (pause_pressed || !windowHasFocus)","if (pause_pressed || !windowHasFocus\n#ifdef __EMSCRIPTEN__\n\t\t    || (!play_demo && EM_ASM_INT({ return Module['t01ShouldPause'] && Module['t01ShouldPause']() ? 1 : 0; }))\n#endif\n\t\t    )",1)
 # GPL v2 section 2(a): prominent file-level modification notices, with date.
 changes={
   "config.c": "Native checkpoint validation, atomic native save write and save/load evidence.",
-  "platform_emscripten.c": "Independent save namespace and managed browser storage bridge.",
-  "tyrian2.c": "Title, menu, level and native input evidence hooks.",
+  "platform_emscripten.c": "Independent save namespace, managed storage and action-key mapping.",
+  "tyrian2.c": "Title/menu/level input evidence and explicit mobile pause request.",
   "menus.c": "Original menu input-wait evidence hooks.",
-  "mainint.c": "Original load/menu and actual player-shot evidence hooks.",
+  "mainint.c": "Original load/menu/shot evidence and bounded relative touch input.",
   "game_menu.c": "Original shop menu transition evidence hook.",
-  "keyboard.c": "Keep absolute coordinates for the mobile touch adapter."
+  "keyboard.c": "Keep absolute coordinates for the mobile touch adapter; native menu taps.",
+  "video.c": "Fixed logical framebuffer and viewport-independent touch rendering."
 }
 for name,description in changes.items():
     p=root/'src'/name

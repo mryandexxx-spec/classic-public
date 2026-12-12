@@ -7,16 +7,17 @@ import {tmpdir} from 'node:os';
 import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
-const root=resolve(process.argv[2]),archive=resolve(process.argv[3]);
-const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html']);
-const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.md':'text/plain','.txt':'text/plain'};
+const candidateRoot=resolve(process.argv[2]),archive=resolve(process.argv[3]),previousRoot=resolve(process.argv[4]);
+let root=candidateRoot;
+const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css']);
+const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.md':'text/plain','.txt':'text/plain','.css':'text/css'};
 const server=createServer((req,res)=>{try{const p=new URL(req.url,'http://127.0.0.1').pathname;if(!allowed.has(p)){res.writeHead(404);res.end();return}const data=readFileSync(join(root,p.slice(1)));res.writeHead(200,{'Content-Type':mime[extname(p)]||'text/plain','Cache-Control':'no-store'});res.end(data)}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
 const profile=mkdtempSync(join(tmpdir(),'classic-t01b-'));let chrome,ws;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,ms=20000){const t=Date.now()+ms;while(Date.now()<t){const x=await fn();if(x)return x;await sleep(100)}throw Error('timeout')}
 try{
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/play.html?smoke=1';
-  chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=850,500','about:blank'],{stdio:'ignore'});
+  chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--disable-features=BackForwardCache','--mute-audio','--remote-debugging-port=0','--user-data-dir='+profile,'--window-size=850,500','about:blank'],{stdio:'ignore'});
   const port=await until(()=>{try{return readFileSync(join(profile,'DevToolsActivePort'),'utf8').split('\n')[0]}catch{return null}});
   const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();ws=new WebSocket(pages.find(x=>x.type==='page').webSocketDebuggerUrl);
   await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true})});
@@ -37,6 +38,7 @@ try{
     return {...p,id,radiusX:2,radiusY:2};
   };
   const tap=async selector=>{
+    await evalJS("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");if(e.closest('#settingsPanel,#setup'))e.scrollIntoView({block:'center',inline:'nearest'});return true})()");
     const p=await touchPoint(selector);
     await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});
     await sleep(65);await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
@@ -81,11 +83,24 @@ try{
   await send('Page.reload');await waitReport('live fresh offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.checkpoint.revision===0,25000);
   await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await tap('#start');await menu('title');
-  await select('gameplay');
-  await tap('[data-key="81"]');await menu('gameplay',1);
-  await select('episode');await menu('episode',0);
-  await select('difficulty');await menu('difficulty',1);
-  await tap('[data-key="40"]');
+  // Direct touch coordinates enter original menus, not a synthetic shortcut.
+  const gameTap=async(x,y)=>{
+    const p=await touchPoint('#screenTouch',1,x/160-1,y/100-1);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await sleep(65);
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const measure=async(width,height)=>{
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+    const l=await waitReport('viewport layout',r=>r.layout&&r.layout.orientation===(width>=height?'landscape':'portrait')&&Math.abs(r.layout.frame.width/r.layout.frame.height-1.6)<.01,4000);
+    const geometry=await evalJS("(()=>{const a=document.querySelector('#frame').getBoundingClientRect(),p=document.querySelector('#pad').getBoundingClientRect(),b=document.querySelector('#acts').getBoundingClientRect();const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {w:a.width,h:a.height,overlap:hit(a,p)||hit(a,b),rootScroll:document.documentElement.scrollHeight>innerHeight}})()");
+    assert.equal(geometry.overlap,false);assert.equal(geometry.rootScroll,false);assert.ok(geometry.w>160&&geometry.h>100);return geometry;
+  };
+  const portrait=await measure(393,852),landscape=await measure(852,393);
+  console.log('R4 actual portrait and landscape non-overlap PASS',JSON.stringify({portrait,landscape}));
+  await gameTap(160,110);await menu('gameplay');
+  await gameTap(160,83);await menu('episode',0);
+  await gameTap(80,56);await menu('difficulty',1);
+  await gameTap(160,83);
   // Original intermissions can wait for input; acknowledge them normally.
   let live=null;
   for(let i=0;i<60;i++){
@@ -118,6 +133,23 @@ try{
   // Capture an actual user-triggered download through CDP. The file is
   // transient, no save content in CI logs or artifacts.
   const downloads=join(profile,'backups');await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+  // Open actual native pause, then settings; change to relative drag.
+  await tap('#optionsGame');await menu('pause');
+  await until(()=>evalJS("!document.querySelector('#settingsPanel').hidden"),5000);
+  await evalJS("(()=>{const el=document.querySelector('#controlPref');el.value='drag';el.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+  await tap('#closeOptions');await tap('[data-key="40"]');
+  const dragStart=await waitReport('resumed with drag mode',r=>r.live&&r.prefs.control==='drag',5000);
+  const d0=await touchPoint('#screenTouch',1,0,0),d1=await touchPoint('#screenTouch',1,-0.26,0.18),f2=await touchPoint('[data-key="44"]',2);
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[d0]});
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[d0,f2]});
+  let dragged;
+  try{
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[d1,f2]});
+    dragged=await waitReport('native relative drag and fire',r=>r.live&&r.player.x<dragStart.player.x-3&&r.player.y>dragStart.player.y+3&&r.shots>dragStart.shots&&r.dragConsumed>0,3500);
+  }finally{await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+  await waitReport('drag release',r=>r.live&&r.held.length===0&&r.nativeKeys===0,3000);
+  console.log('R4 actual native relative drag/fire PASS',JSON.stringify({before:dragStart.player,after:dragged.player,consumed:dragged.dragConsumed}));
+  await tap('#optionsGame');await menu('pause');await until(()=>evalJS("!document.querySelector('#settingsPanel').hidden"),5000);
   await tap('#exportSave');
   const backupPath=join(downloads,'tyrian21-classic-save.json');
   const backup=await until(()=>{try{const b=readFileSync(backupPath,'utf8');return b&&JSON.parse(b)?b:null}catch{return null}},10000);
@@ -129,20 +161,54 @@ try{
   await send('Page.reload');const retained=await waitReport('native checkpoint retained',r=>r.phase==='ready'&&r.archive?.restored&&r.checkpoint.revision===backupCheck.revision&&r.offline==='ready',25000);
   const corrupt=await evalJS("(async()=>{const m=await import('./save.mjs');const b=await m.decodeBackup("+JSON.stringify(backup)+");b[0]^=1;return m.encodeBackup(b)})()");
   const corruptPath=join(profile,'corrupt-native.json');writeFileSync(corruptPath,corrupt);
+  await evalJS("document.querySelector('#saveDetails').open=true;true");
   await choose(corruptPath,'#backupInput');
   const denied=await waitReport('native checksum rejection',r=>r.backupAttempt===1&&!!r.backupError);
   assert.match(denied.backupError,/Native Tyrian save checksum invalid/);assert.equal(denied.checkpoint.revision,retained.checkpoint.revision);assert.equal(denied.checkpoint.digest,retained.checkpoint.digest);
   await choose(backupPath,'#backupInput');
   const restored=await waitReport('real backup import',r=>r.backupAttempt===2&&r.importedSave===true);
   assert.equal(restored.checkpoint.digest,retained.checkpoint.digest);
-  await tap('#start');await menu('title');const titleBeforeLoad=(await get()).titleVisits;await tap('[data-key="81"]');await waitReport('load title selection',r=>r.menu==='title'&&r.titleVisits>titleBeforeLoad,5000);await tap('[data-key="40"]');await menu('load',0);
-  // Wrap backwards twice from slot 1 to LAST LEVEL (slot 11).
-  await tap('[data-key="82"]');await menu('load',11);
-  await tap('[data-key="82"]');await menu('load',10);
-  await tap('[data-key="40"]');
+  assert.equal(restored.prefs.control,'drag','mobile preference retained');
+  await tap('#start');await menu('title');await gameTap(160,123);await menu('load',0);
+  // Original load menu row 11 is the native LAST LEVEL slot.
+  await gameTap(100,164);
   const loaded=await waitReport('native slot 11 loaded',r=>r.nativeLoaded?.slot===11,10000);
   assert.deepEqual(loaded.nativeLoaded,nativeMeta);
   assert.equal(exceptions.length,0,exceptions.join('\n'));
   console.log('T01C R2 original native checkpoint, download/import, corrupt refusal and native slot reload PASS',JSON.stringify({saved:nativeMeta,loaded:loaded.nativeLoaded,bytes:backupCheck.length,revision:restored.checkpoint.revision}));
+  // Actual service-worker replacement in the same profile/scope, using the
+  // exact prior qualified R3 bytes. No unregister, skipWaiting or DB reset.
+  const baseline=await evalJS("(async()=>{const s=await (await import('./save.mjs')).readCheckpoints();return {revision:s.revision,digest:s.digest}})()");
+  const oldVersion=JSON.parse(readFileSync(join(previousRoot,'package.json'),'utf8')).version;
+  const newVersion=JSON.parse(readFileSync(join(candidateRoot,'package.json'),'utf8')).version;
+  assert.notEqual(oldVersion,newVersion);
+  const online=()=>send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  const offline=()=>send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  async function changeVersion(nextRoot,nextBuild,nextVersion){
+    const from=await get();await online();root=nextRoot;
+    await evalJS("(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();return true})()");
+    await until(()=>evalJS("(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting)()"),20000);
+    assert.equal((await get()).build,from.build,'active document must not switch in place');
+    // Leaving the only controlled document permits the waiting worker to activate.
+    let next;
+    for(let i=0;i<4;i++){
+      await send('Page.navigate',{url:'about:blank'});await sleep(650);
+      await send('Page.navigate',{url});
+      next=await waitReport('version reopen',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready',25000);
+      if(next.build===nextBuild&&next.cacheVersion===nextVersion)break;
+    }
+    assert.equal(next.build,nextBuild);assert.equal(next.cacheVersion,nextVersion);assert.notEqual(next.launch,from.launch);
+    assert.equal(next.checkpoint.revision,baseline.revision);assert.equal(next.checkpoint.digest,baseline.digest);
+    await offline();await send('Page.reload');
+    const cold=await waitReport('version cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==next.launch,25000);
+    assert.equal(cold.build,nextBuild);assert.equal(cold.cacheVersion,nextVersion);assert.equal(cold.checkpoint.digest,baseline.digest);assert.equal(cold.checkpoint.revision,baseline.revision);
+    assert.equal(await evalJS('navigator.onLine'),false);
+    return {build:cold.build,cache:cold.cacheVersion,revision:cold.checkpoint.revision};
+  }
+  const rollback=await changeVersion(previousRoot,'T01C-r3',oldVersion);
+  const updated=await changeVersion(candidateRoot,'T01C-r4',newVersion);
+  assert.equal((await get()).prefs.control,'drag','preferences survive rollback/update');
+  console.log('R4 actual service-worker rollback R4→R3 and update R3→R4, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
+  assert.equal(exceptions.length,0,exceptions.join('\n'));
 
 }finally{ws?.close();chrome?.kill();server.close();await sleep(300);try{rmSync(profile,{recursive:true,force:true})}catch{}}
