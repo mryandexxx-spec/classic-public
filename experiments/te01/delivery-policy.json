@@ -19,20 +19,22 @@
     "asset": "classic-r4-qualified.zip"
   },
   "enhanced": {
-    "id": 16609315462,
-    "run": 48956233237,
+    "id": 16612133515,
+    "run": 48964193066,
     "attempt": 1,
-    "pr": 11,
-    "archiveBytes": 7297660,
-    "sha256": "07882be63ad4defcf331bc97f52e5fbbffd3aa0a2ce3fa6766959431b2fda69a",
-    "zipMember": "te01-e1.tar.gz",
-    "tree": "52b369a03772f492e5ab775c579778bd428d856f",
-    "head": "bed076f1f2fd62fd48f121400433a62480ca8377",
-    "base": "e93fa9a7bf7414d699ec9c42e89dea59cc29810d",
-    "preview": "f4a4e0ad0f06f7c9f0f32848c30f2b17cb814a79",
-    "merged": "c7fb5614f1b1e94ead0b488adf1223a4d153b764",
-    "tag": "classic-tyrian-enhanced-e1",
-    "asset": "te01-e1-qualified.zip"
+    "pr": 13,
+    "archiveBytes": 7304882,
+    "sha256": "78b2f01f436311d7632deaa790d04f08c2487b5dd3f193d5ad9391221c041a12",
+    "zipMember": "te01-e1.1.tar.gz",
+    "tree": "59186c4d4330739c831902cb5c261492178d4aa1",
+    "head": "0b8deca017a2fce21b6324449ee525e18cf86dc1",
+    "base": "8c5386e5c123edcb0cb42b26e1994e4e25083910",
+    "preview": "c78750e7032d794f247a7848fef59e67f524b43b",
+    "merged": "e57c3f9108fe4e72e931be0d5236c25934fa9599",
+    "tag": "classic-tyrian-enhanced-e1.1",
+    "asset": "te01-e1.1-qualified.zip",
+    "sourceAsset": "te01-e1.1-engine-source.tar.xz",
+    "release": "te01-e1.1"
   },
   "classicTree": "abafa561de0c3859b942906a6f70aa94e0c48c10",
   "r3": {
@@ -42,5 +44,14 @@
     "tag": "classic-tyrian-r3",
     "asset": "classic-r3-qualified.zip",
     "merged": "e94a6063c1c83c9713bc5c4191fe711a98622bc5"
+  },
+  "previous": {
+    "archiveBytes": 7183513,
+    "sha256": "c5405a1ead49d1b3d9fc91b42172b3d0efec707cb69154ce29c02898edb6140d",
+    "tag": "classic-tyrian-enhanced-e1",
+    "asset": "te01-e1-paired.tar.gz",
+    "tree": "52b369a03772f492e5ab775c579778bd428d856f",
+    "release": "te01-e1",
+    "cacheVersion": "5385cce2fc5799fd9c98d98b"
   }
 }

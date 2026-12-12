@@ -1,4 +1,4 @@
-name: Publish qualified Enhanced E1
+name: Publish qualified Enhanced E1.1
 on:
   workflow_dispatch:
     inputs:
@@ -36,7 +36,7 @@ jobs:
           mkdir "$work"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN" > "$work/run.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN/artifacts?per_page=100" > "$work/artifacts.json"
-          aid=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="te01-e1-publication-proof" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
+          aid=$(python3 -c 'import json,sys;a=[x for x in json.load(open(sys.argv[1]))["artifacts"] if x["name"]=="te01-e1.1-publication-proof" and not x["expired"]];assert len(a)==1;print(a[0]["id"])' "$work/artifacts.json")
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid" > "$work/artifact.json"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > "$work/proof.zip"
           python3 experiments/te01/admission.py extract "$work/proof.zip" "$work/proof"
@@ -49,7 +49,8 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PROOF_RUN/attempts/$attempt/jobs?per_page=100" > "$work/jobs.json"
           bash experiments/te01/fetch-qualified.sh classic "$work/classic.zip"
           bash experiments/te01/fetch-qualified.sh enhanced "$work/enhanced.zip"
-          python3 experiments/te01/delivery.py assemble "$work/classic.zip" "$work/enhanced.zip" "$RUNNER_TEMP/compact"
+          bash experiments/te01/fetch-qualified.sh previous "$work/previous.tar.gz"
+          python3 experiments/te01/delivery.py assemble "$work/classic.zip" "$work/enhanced.zip" "$work/previous.tar.gz" "$RUNNER_TEMP/compact"
           python3 experiments/te01/admission.py check "$work/proof" "$work/proof.zip" "$work/artifact.json" "$work/run.json" "$work/pr.json" "$work/preview.json" "$work/jobs.json" "$RUNNER_TEMP/compact/proof.json"
           echo "proof_hash=$(sha256sum "$RUNNER_TEMP/compact/proof.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Upload exact static Pages payload
@@ -85,7 +86,8 @@ jobs:
           test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           bash experiments/te01/fetch-qualified.sh classic "$RUNNER_TEMP/classic.zip"
           bash experiments/te01/fetch-qualified.sh enhanced "$RUNNER_TEMP/enhanced.zip"
-          python3 experiments/te01/delivery.py assemble "$RUNNER_TEMP/classic.zip" "$RUNNER_TEMP/enhanced.zip" "$RUNNER_TEMP/compact"
+          bash experiments/te01/fetch-qualified.sh previous "$RUNNER_TEMP/previous.tar.gz"
+          python3 experiments/te01/delivery.py assemble "$RUNNER_TEMP/classic.zip" "$RUNNER_TEMP/enhanced.zip" "$RUNNER_TEMP/previous.tar.gz" "$RUNNER_TEMP/compact"
           bash experiments/te01/archive-release.sh "$RUNNER_TEMP/classic.zip" "$RUNNER_TEMP/enhanced.zip" "$RUNNER_TEMP/compact" "$PROOF_HASH"
   deploy:
     needs: [prepare, archive]

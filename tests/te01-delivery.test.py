@@ -27,4 +27,9 @@ class Boundary(unittest.TestCase):
     with tempfile.TemporaryDirectory() as td:
         p=Path(td)/"bad.zip";p.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError,"qualified artifact digest"):m.archive_check(p,m.P["classic"])
+ def test_previous_digest_and_versioned_source_url(self):
+    with tempfile.TemporaryDirectory() as td:
+        p=Path(td)/"bad.tar.gz";p.write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError,"qualified artifact digest"):m.unpack_previous(p,Path(td)/"out")
+    self.assertTrue(m.source_url().endswith("/classic-tyrian-enhanced-e1.1/te01-e1.1-engine-source.tar.xz"))
 if __name__=="__main__":unittest.main()
