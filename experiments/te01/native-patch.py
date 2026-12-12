@@ -178,6 +178,56 @@ for table,labels in te_ru_tables.items():
         assert len(label)<17
         dst=f"{table}[{i}]"
         te_ru_locale+=f"    SDL_strlcpy({dst}, {te_ru_c_literal(label)}, sizeof {dst});\n"
+
+# E1.3: explicitly mapped functional fields, based on their native action
+# enums and actual display call sites. Do not alter item names, level names,
+# narrative strings, save-slot names, or configuration serialization.
+te_ru_fields = {}
+def te_ru_row(table,labels,capacity):
+    for i,label in enumerate(labels):
+        if label is not None:
+            te_ru_fields[f"{table}[{i}]"]=(label,capacity)
+te_ru_row("menuInt[1]",["АНГАР","КУБЫ ДАННЫХ","О КОРАБЛЕ","УЛУЧШЕНИЯ","НАСТРОЙКИ","СЛЕД. УРОВЕНЬ","ВЫХОД"],18)
+te_ru_row("menuInt[2]",["УЛУЧШЕНИЯ","КОРПУС","ПЕРЕДНЕЕ","ЗАДНЕЕ","ЩИТ","ГЕНЕРАТОР","ЛЕВЫЙ МОДУЛЬ","ПРАВЫЙ МОДУЛЬ","НАЗАД"],18)
+te_ru_row("menuInt[3]",["НАСТРОЙКИ","ЗАГРУЗИТЬ","СОХРАНИТЬ","МУЗЫКА","ЗВУКИ","ГЕЙМПАД","КЛАВИАТУРА","НАЗАД"],18)
+te_ru_row("menuInt[6]",["КЛАВИАТУРА","ВВЕРХ","ВНИЗ","ВЛЕВО","ВПРАВО","ОГОНЬ","СМЕНА ОГНЯ","ЛЕВ. МОДУЛЬ","ПРАВ. МОДУЛЬ","СБРОС","НАЗАД"],18)
+te_ru_row("menuInt[10]",["АРКАДА","ДАЛЬШЕ","ИГРОК 1","ИГРОК 2","НАСТРОЙКИ","ВЫХОД"],18)
+te_ru_row("menuInt[11]",["АРКАДА","ДАЛЬШЕ","НАСТРОЙКИ","ВЫХОД"],18)
+te_ru_row("menuInt[12]",["НАСТРОЙКИ","ГЕЙМПАД","КЛАВИАТУРА","МУЗЫКА","ЗВУКИ","НАЗАД"],18)
+te_ru_row("menuInt[14]",["СУПЕР TYRIAN","ДАЛЬШЕ","О КОРАБЛЕ","НАСТРОЙКИ","ВЫХОД"],18)
+te_ru_row("detailLevel",["386","486","ДЕТАЛИ","PENTIUM","VGA","МАКСИМУМ"],13)
+te_ru_row("gameSpeedText",["ОЧЕНЬ МЕДЛ.","МЕДЛЕННЕЕ","МЕДЛЕННО","НОРМАЛЬНО","БЫСТРО"],13)
+te_ru_row("inputDevices",["КЛАВИАТУРА","МЫШЬ","ГЕЙМПАД"],13)
+for i,label in {
+    2:"ПУСТО",3:"КУБЫ",4:"НАЖМИТЕ КЛАВИШУ",5:"НАЗАД",7:"ВСТАВЬТЕ МОНЕТУ",
+    9:"ДА",10:"НЕТ",11:"ПРОЧИТАНО",12:"НАЗАД",13:"ГОТОВО",14:"НЕТ",
+    20:"УДАЧИ!",21:"ИГРА ОКОНЧЕНА",22:"ПАУЗА",24:"СТРАНИЦА",25:"СТР.",
+    26:"ПРОЙДЕН",27:"КРЕДИТЫ:",28:"ВЫЙТИ ИЗ ИГРЫ?",33:"В МЕНЮ",
+    37:"ОЧКИ:",38:"ЗАГРУЗИТЬ ИГРУ",39:"ЗАГРУЗИТЬ (2 ИГРОКА)",
+    44:"ПЕРЕДНЕЕ УСИЛЕНО",45:"ЗАДНЕЕ УСИЛЕНО",
+    50:"РЕКОРДЫ",59:"БОНУСНЫЙ УРОВЕНЬ",61:"ВЫХОД ИЗ",63:"ВЗЯТО:",66:"ВРЕМЯ"
+}.items():
+    te_ru_fields[f"miscText[{i}]"]=(label,42)
+# Context-specific short explanations; the original help/story files remain
+# unchanged. Only indices backed by the pinned menuHelp action table.
+for i,label in {
+    0:"ЧИТАТЬ КУБЫ",33:"ОПИСАНИЕ КОРАБЛЯ",1:"МЕНЯТЬ СНАРЯЖЕНИЕ",
+    2:"НАСТРОЙКИ ИГРЫ",3:"ВЫБРАТЬ УРОВЕНЬ",4:"ВЫЙТИ ИЗ ИГРЫ",
+    5:"ВЫБРАТЬ КОРПУС",6:"ПЕРЕДНЕЕ ОРУЖИЕ",7:"ЗАДНЕЕ ОРУЖИЕ",
+    8:"ВЫБРАТЬ ЩИТ",9:"ВЫБРАТЬ ГЕНЕРАТОР",10:"ВЫБРАТЬ МОДУЛЬ",11:"НАЗАД",
+    12:"ЗАГРУЗИТЬ ИГРУ",13:"СОХРАНИТЬ ИГРУ",14:"РЕГУЛИРОВАТЬ ГРОМКОСТЬ",
+    15:"НАСТРОИТЬ ГЕЙМПАД",16:"НАСТРОИТЬ КЛАВИШИ",
+    23:"СТРЕЛКИ: УРОВЕНЬ ОРУЖИЯ",24:"СБРОСИТЬ КЛАВИШИ",
+    25:"ПРОДОЛЖИТЬ ИГРУ",26:"ВЫЙТИ ИЗ ИГРЫ",27:"ДЕТАЛИ ГРАФИКИ",28:"СКОРОСТЬ ИГРЫ"
+}.items():
+    te_ru_fields[f"mainMenuHelp[{i}]"]=(label,66)
+for dst,(label,capacity) in te_ru_fields.items():
+    assert len(label)<capacity,(dst,label,capacity)
+    # C compile-time size check protects native fixed-length arrays.
+    literal=te_ru_c_literal(label)
+    te_ru_locale+=f'    _Static_assert(sizeof {literal} <= sizeof {dst}, "localized label capacity");\n'
+    te_ru_locale+=f"    SDL_strlcpy({dst}, {literal}, sizeof {dst});\n"
+
 te_ru_locale+="}\n"
 replace("src/helptext.c","void JE_loadHelpText(void)\n{",te_ru_locale+"\nvoid JE_loadHelpText(void)\n{",1)
 p=root/"src/helptext.c";s=p.read_text()
@@ -250,17 +300,21 @@ replace("src/sprite.c","\t\tfread_u8_die(cur_sprite->data, cur_sprite->size, f);
 # Record glyphs within the native menu render cycle, before the existing
 # post-draw input-ready hook. JS input readiness can lag the first frame;
 # it must never be used to attribute a draw to a screen.
-replace("src/font.h","#endif // FONT_H","void te_ru_render_begin(void);\nvoid te_ru_render_end(const char *screen);\n\n#endif // FONT_H",1)
+replace("src/font.h","#endif // FONT_H","void te_ru_render_begin(void);\nvoid te_ru_render_end(const char *screen);\nvoid te_ru_render_glyph(int sprite_id);\n\n#endif // FONT_H",1)
 replace("src/font.c",'#include "sprite.h"','#include "sprite.h"\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif',1)
 p=root/"src/font.c";s=p.read_text()
 a=s.index("void drawFontHv(SDL_Surface *surface,");b=s.index("\nvoid drawFontHvAligned",a)
 part=s[a:b]
 assert part.count("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);")==1
-part=part.replace("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);","blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);\n\t\t\t\tif (te_ru_render_active && sprite_id >= 151 && sprite_id < 184) ++te_ru_render_count;")
+part=part.replace("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);","blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);\n\t\t\t\tte_ru_render_glyph(sprite_id);")
 scope=r'''
 /* Only count real blits between begin/end of one native menu frame. */
 static bool te_ru_render_active;
 static unsigned int te_ru_render_count;
+void te_ru_render_glyph(int sprite_id)
+{
+    if (te_ru_render_active && sprite_id >= 151 && sprite_id < 184) ++te_ru_render_count;
+}
 void te_ru_render_begin(void)
 {
     te_ru_render_count=0;
@@ -295,3 +349,92 @@ for path,fn,label in [
 for name in ["font.c","font.h","fonthand.c","fonthand.h","helptext.c","helptext.h","sprite.c","sprite.h"]:
     p=root/"src"/name
     p.write_text("/* Modified by CLASSIC, 2026-12-12. Native Cyrillic pixel glyphs and local UI label adaptation. */\n"+p.read_text())
+
+import json
+
+# E1.3 display-only translation of setupMenu labels. Keep native picker
+# indices, scaling_mode_names and config file keys exactly as before.
+te_ru_setup_pairs={
+ "Setup":"НАСТРОЙКИ","Graphics":"ГРАФИКА","Sound":"ЗВУК",
+ "Graphics...":"ГРАФИКА...","Sound...":"ЗВУК...","Jukebox":"МУЗЫКА","Done":"НАЗАД",
+ "Display:":"ЭКРАН:","Scaler:":"ФИЛЬТР:","Scaling Mode:":"МАСШТАБ:",
+ "Music Volume":"МУЗЫКА","Sound Volume":"ЭФФЕКТЫ",
+ "Change the graphics settings.":"НАСТРОИТЬ ГРАФИКУ",
+ "Change the sound settings.":"НАСТРОИТЬ ЗВУК",
+ "Listen to the music of Tyrian.":"СЛУШАТЬ МУЗЫКУ",
+ "Return to the main menu.":"В ГЛАВНОЕ МЕНЮ",
+ "Change the display mode.":"ВЫБОР ЭКРАНА",
+ "Change the pixel art scaling algorithm.":"ВЫБОР ФИЛЬТРА",
+ "Change the scaling mode.":"ВЫБОР МАСШТАБА",
+ "Return to the previous menu.":"НАЗАД",
+ "Change volume with the left/right arrow keys.":"СТРЕЛКИ: ГРОМКОСТЬ",
+ "Center":"ЦЕНТР","Integer":"ЦЕЛЫЙ","Fit 8:5":"8:5","Fit 4:3":"4:3",
+}
+te_ru_ui="static const char *te_ru_ui(const char *text)\n{\n    if (!te_ru_enabled()) return text;\n"
+for original,label in te_ru_setup_pairs.items():
+    te_ru_ui+=f"    if (strcmp(text, {json.dumps(original)}) == 0) return {te_ru_c_literal(label)};\n"
+te_ru_ui+="    return text;\n}\n"
+# json imported by patch-engine.py? use no extra module assumptions.
+replace("src/opentyr.c","static size_t getDisplayPickerItemsCount(void)",te_ru_ui+"\nstatic size_t getDisplayPickerItemsCount(void)",1)
+replace("src/opentyr.c","return scaling_mode_names[i];","return te_ru_ui(scaling_mode_names[i]);",1)
+replace("src/opentyr.c","yMenuHeader, menu->header, FONT_LARGE","yMenuHeader, te_ru_ui(menu->header), FONT_LARGE",1)
+replace("src/opentyr.c","const char *const name = menuItem->name;","const char *const name = te_ru_ui(menuItem->name);",1)
+replace("src/opentyr.c","y, scaling_mode_names[scaling_mode], FONT_NORMAL","y, te_ru_ui(scaling_mode_names[scaling_mode]), FONT_NORMAL",1)
+replace("src/opentyr.c","190, menuItems[*selectedMenuItemIndex].description, 15","190, te_ru_ui(menuItems[*selectedMenuItemIndex].description), 15",1)
+p=root/"src/opentyr.c";s=p.read_text()
+a=s.index("void setupMenu(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+begin="\n\t\tsetFrameCount(1);\n"
+end="\n\t\tJE_showVGA();\n\t\tJE_mouseReplace();\n"
+assert part.count(begin)==1 and part.count(end)==1
+part=part.replace(begin,begin+"\t\tte_ru_render_begin();\n").replace(end,end+'\t\tte_ru_render_end(currentMenu == MENU_GRAPHICS ? "settings-graphics" : currentMenu == MENU_SOUND ? "settings-sound" : "settings");\n')
+p.write_text(s[:a]+part+s[b:])
+# Count native legacy sprite blits (shop, pop-ups, status text); never
+# count the text-measurement path as drawing.
+p=root/"src/fonthand.c";s=p.read_text()
+if '#include "font.h"' not in s:s=s.replace('#include "fonthand.h"','#include "fonthand.h"\n#include "font.h"',1)
+for fn in ["void JE_dString(","void JE_outText(","void JE_outTextModify(","void JE_outTextAdjust(","void JE_outTextAndDarken("]:
+    a=s.index(fn);b=s.index("\n}\n",a)+3;part=s[a:b]
+    import re
+    part,count=re.subn(r"(?m)^(\t+)x \+= sprite\((?:font|TINY_FONT), sprite_id\)->width \+ 1;$",r"\1te_ru_render_glyph(sprite_id);\n\1x += sprite("+("TINY_FONT" if fn=="void JE_outText(" else "font")+r", sprite_id)->width + 1;",part)
+    assert count==1,(fn,count)
+    s=s[:a]+part+s[b:]
+p.write_text(s)
+# Native shop panels: no new menu actions; observe only the frame already
+# being rendered and report its real screen. Use the existing input path.
+p=root/"src/game_menu.c";s=p.read_text()
+if '#include "font.h"' not in s:s=s.replace('#include "game_menu.h"','#include "game_menu.h"\n#include "font.h"',1)
+p.write_text(s)
+replace("src/game_menu.c",'snprintf(buf, sizeof buf, "Cost: %d", temp_cost);','snprintf(buf, sizeof buf, "%s %u", te_ru_enabled() ? '+te_ru_c_literal("ЦЕНА:")+' : "Cost:", temp_cost);',1)
+replace("src/game_menu.c",'strcpy(menuInt[4][0], "Next Level");','SDL_strlcpy(menuInt[4][0], te_ru_enabled() ? '+te_ru_c_literal("СЛЕД. УРОВЕНЬ")+' : "Next Level", sizeof menuInt[4][0]);',1)
+replace("src/game_menu.c",'snprintf(tempStr, sizeof(tempStr), "Custom Ship %d", temp - 90);','snprintf(tempStr, sizeof(tempStr), "%s %d", te_ru_enabled() ? '+te_ru_c_literal("СВОЙ КОРПУС")+' : "Custom Ship", temp - 90);',1)
+p=root/"src/game_menu.c";s=p.read_text();a=s.index("void JE_itemScreen(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+begin="\t\tquit = false;\n\n\t\tJE_getShipInfo();"
+end="\t\t\t\twaitUntilElapsed();\n\n\t\t\t\tif (curMenu == MENU_DATA_CUBE_SUB)"
+assert part.count(begin)==1 and part.count(end)==1
+part=part.replace(begin,"\t\tquit = false;\n\t\tif (!constantPlay) te_ru_render_begin();\n\n\t\tJE_getShipInfo();")
+part=part.replace(end,'''
+                te_ru_render_end(curMenu == MENU_FULL_GAME ? "hangar" :
+                    curMenu == MENU_UPGRADES ? "upgrades" :
+                    curMenu == MENU_UPGRADE_SUB ? "equipment" :
+                    curMenu == MENU_OPTIONS ? "shop-options" :
+                    curMenu == MENU_PLAY_NEXT_LEVEL ? "navigation" :
+                    curMenu == MENU_KEYBOARD_CONFIG ? "keys" :
+                    curMenu == MENU_LOAD_SAVE ? "shop-saves" : "shop");
+'''+end)
+p.write_text(s[:a]+part+s[b:])
+# Translate functional game messages, not encrypted level event narratives.
+replace("src/mainint.c","JE_outText(VGAScreenSeg, 20, 190, text, 0, 4);",'te_ru_render_begin();\n\tJE_outText(VGAScreenSeg, 20, 190, text, 0, 4);\n\tte_ru_render_end("message");',1)
+p=root/"src/mainint.c";s=p.read_text()
+a=s.index("void JE_pauseGame(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+start="\t\tJE_dString(VGAScreenSeg, 120, 90, miscText[22], FONT_SHAPES);"
+end="\t\tJE_showVGA();"
+assert part.count(start)==1
+part=part.replace(start,"\t\tte_ru_render_begin();\n"+start,1)
+a0=part.index(start);i=part.index(end,a0)+len(end)
+part=part[:i]+'\n\t\tte_ru_render_end("pause");'+part[i:]
+p.write_text(s[:a]+part+s[b:])
+replace("src/mainint.c",'sprintf(tempStr, "%s %d%%", miscText[63-1], temp);','sprintf(tempStr, "%s %d%%", te_ru_enabled() ? '+te_ru_c_literal("УНИЧТОЖЕНО:")+' : miscText[63-1], temp);',1)
+# All new translation data is code/functional terminology. No imported
+# font, localization pack or modified original archive.
+p=root/"src/opentyr.c"
+p.write_text("/* Modified by CLASSIC, 2026-12-12. Native localized settings display and render evidence. */\n"+p.read_text())

@@ -40,7 +40,7 @@ export function listFlights(storage){
 }
 // The C renderer names the screen whose frame actually contained these blits.
 export function recordNativeDraw(draws,screen,count){
-  if(!['title','gameplay','episode','difficulty','setup'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
+  if(!['title','gameplay','episode','difficulty','setup','settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','shop','message','pause'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
   draws[screen]=(draws[screen]||0)+count;
   return true;
 }
@@ -50,7 +50,7 @@ export function createCockpit({report,storage,isSettings}){
   const flight=flightRecord(report.launch),eq={ship:null,weapons:[null,null]};
   // Keep the latest 40 local flight snapshots. Never touch Classic keys.
   for(const old of listFlights(storage).slice(39)){try{storage.removeItem(RECORD_PREFIX+old.id)}catch{}}
-  const te=report.enhanced={edition:EDITION,preferences:{...prefs},hud:null,equipment:eq,session:flight.data,assistShots:0,nativeText:{language:null,fonts:{},draws:{}},stored:false};
+  const te=report.enhanced={edition:EDITION,preferences:{...prefs},hud:null,equipment:eq,session:flight.data,assistShots:0,nativeText:{language:null,fonts:{},draws:{},panel:null},stored:false};
   const flush=()=>{if(flight.data.activeMs>0||flight.data.levelsAdvanced||flight.data.assistedVolleys){te.stored=saveFlight(storage,flight.data);lastSave=performance.now()}};
   const text=(id,value)=>{$(id).textContent=value};
   const setBar=(id,v,max)=>{const p=$(id);p.max=Math.max(1,max);p.value=Math.min(p.max,Math.max(0,v))};
@@ -92,7 +92,7 @@ export function createCockpit({report,storage,isSettings}){
     nativeLanguage:()=>prefs.language==='ru',
     nativeLocale(value){te.nativeText.language=value?'ru':'original'},
     nativeFont(table,count){te.nativeText.fonts[table]=count},
-    nativeDraw(screen,count){recordNativeDraw(te.nativeText.draws,screen,count)},
+    nativeDraw(screen,count){if(recordNativeDraw(te.nativeText.draws,screen,count)&&screen!=='message')te.nativeText.panel=screen},
     levelStart(){flight.start();lastEquipment=0;eq.weapons=[null,null];eq.ship=null},
     advance(kills,cash){flight.advance(kills,cash>>>0);flush()},
     assisted(){flight.assisted();te.assistShots++},
