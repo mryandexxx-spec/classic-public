@@ -18,3 +18,7 @@ Native Cyrillic palette-safe brightness, actual reference capital metrics and pe
 
 ## E1.3-R1-U1 Enhanced PWA updater
 Classic unchanged. Enhanced has explicit update state and check/install action before the engine starts, foreground/online checks, cache-independent worker registration and version-busted integrity-checked requests. A waiting worker may activate only after full hash verification and a single scoped client, with the requesting shell's start/import/save operations locked. Failed or ambiguous activation never silently starts mixed versions. No database or save deletion. Older already-installed shells do not have the new control; their migration still requires the existing waiting-worker lifecycle. The browser test uses a test-only next shell version to exercise the actual button, corrupt installation, second-window refusal, safe restart and cold offline save/archive retention. Device Safari is a separate acceptance gate.
+
+## L10N technical candidate — NOT a completed localization
+
+Native original ship descriptions restored with a separate factual stats panel. Both Cyrillic cases, local exact-source translation pack, local text catalogue and import/export are in development. No original text or translated corpus is bundled. The catalogue and runtime hooks require actual archive/coverage and visual verification. Credits, remaining hardcoded/embedded text and end-to-end narrative coverage are not yet qualified. Do not merge or publish this as a complete localization until the full content and rights gates pass.

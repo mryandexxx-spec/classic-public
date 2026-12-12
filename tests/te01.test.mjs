@@ -40,3 +40,27 @@ test('expanded native panels and messages retain explicit positive glyph evidenc
 test('ship information and quit dialog require actual positive raster evidence',()=>{
  const draws={};assert.equal(recordNativeDraw(draws,'ship-info',7),true);assert.equal(recordNativeDraw(draws,'quit-dialog',9),true);assert.equal(recordNativeDraw(draws,'quit-dialog',0),false);assert.deepEqual(draws,{'ship-info':7,'quit-dialog':9});
 });
+
+import {ARCHIVE_SHA,encodeRussian,parseLanguagePack,pascalRecord} from '../experiments/te01/localization.mjs';
+test('all 66 native Cyrillic letters use unique reserved bytes',()=>{
+ const s='АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁабвгдежзийклмнопрстуфхцчшщъыьэюяё',b=encodeRussian(s);
+ assert.equal(b.length,66);assert.equal(new Set(b).size,66);assert.ok(b.every(x=>x>=169&&x<=234));assert.throws(()=>encodeRussian('😀'));
+});
+test('local pack is archive-bound, exact-source keyed and capacity/control checked',()=>{
+ const entry={kind:'story',source:'48656c6c6f',translation:'Привет'};
+ const raw=entries=>JSON.stringify({schema:1,archiveSha256:ARCHIVE_SHA,entries});
+ assert.equal(parseLanguagePack(raw([entry])).get('story:48656c6c6f').encoded.length,6);
+ assert.equal(parseLanguagePack(raw([{...entry,translation:''}])).size,0);
+ assert.throws(()=>parseLanguagePack(raw([entry,entry])),/Повтор/);
+ assert.throws(()=>parseLanguagePack(raw([{...entry,kind:'script'}])));
+ assert.throws(()=>parseLanguagePack(raw([{...entry,translation:'Привет %s'}])),/управляющие/);
+ assert.throws(()=>parseLanguagePack(raw([{...entry,kind:'level',translation:'Слишком длинно'}])),/помещается/);
+ assert.throws(()=>parseLanguagePack(JSON.stringify({schema:1,archiveSha256:'wrong',entries:[entry]})));
+ assert.throws(()=>parseLanguagePack(raw([entry]),{entries:[]}),/неизвестный/);
+});
+test('encrypted Pascal catalogue record reads exact bounded text',()=>{
+ const key=[204,129,63,255,71,19,25,62,1,99],plain=new TextEncoder().encode('Synthetic'),encrypted=new Uint8Array(plain.length+1);encrypted[0]=plain.length;
+ for(let i=0;i<plain.length;i++)encrypted[i+1]=plain[i]^key[i%10]^(i?encrypted[i]:0);
+ const r=pascalRecord(encrypted,0);assert.deepEqual(r.value,plain);assert.equal(r.next,encrypted.length);
+ assert.throws(()=>pascalRecord(encrypted.slice(0,-1),0));
+});

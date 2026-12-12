@@ -9,9 +9,9 @@ import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
-const updateRepair=process.env.EXPECT_NATIVE_RU==='5',visualRepair=updateRepair||process.env.EXPECT_NATIVE_RU==='4',nativeExtended=visualRepair||process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=updateRepair?'TE01-e1.3-r1-u1':visualRepair?'TE01-e1.3-r1':nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
+const fullLocale=process.env.EXPECT_NATIVE_RU==='6',updateRepair=fullLocale||process.env.EXPECT_NATIVE_RU==='5',visualRepair=updateRepair||process.env.EXPECT_NATIVE_RU==='4',nativeExtended=visualRepair||process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=fullLocale?'TE01-l10n':updateRepair?'TE01-e1.3-r1-u1':visualRepair?'TE01-e1.3-r1':nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
 const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced,fixture=null;
-const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
+const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json','/localization.mjs']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
 const server=createServer((req,res)=>{try{
  const path=new URL(req.url,'http://127.0.0.1').pathname,m=path.match(/^\/(tyrian|tyrian-enhanced)(\/.*)$/);
@@ -59,9 +59,9 @@ try{
    await tap('#start');await menu('title');
    const nativeMenu=async name=>{await menu(name);if(russian&&nativeRU)await wait('actual Cyrillic glyph draw '+name,r=>r.menu===name&&r.enhanced.nativeText.language==='ru'&&r.enhanced.nativeText.draws[name]>0)};
    if(russian&&nativeRU){
-     await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===33));
+     await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===(fullLocale?66:33)));
      assert.equal(await ev('document.querySelector("#teMenu")===null'),true);
-     if(visualRepair)await wait('all 33 Cyrillic glyph rasters at eleven native brightness values in three fonts',r=>[0,1,2].every(k=>r.enhanced.nativeText.raster[k]?.count===33&&r.enhanced.nativeText.raster[k]?.shades===11));
+     if(visualRepair)await wait('all Cyrillic glyph rasters at eleven native brightness values in three fonts',r=>[0,1,2].every(k=>r.enhanced.nativeText.raster[k]?.count===(fullLocale?66:33)&&r.enhanced.nativeText.raster[k]?.shades===11));
      await nativeMenu('title');
      if(nativeExtended)await checkSettings();
    }else if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
@@ -79,6 +79,7 @@ try{
  await nav('tyrian','T01C-r4');await wait('Classic initially empty',r=>r.phase==='needs-data');await importGame();const classicLive=await play(false);const classicBackup=await backup();
  assert.equal(JSON.parse(classicBackup).edition,'classic');const classicRevision=classicLive.checkpoint.revision,classicDigest=classicLive.checkpoint.digest;
  await nav('tyrian-enhanced',enhancedBuild);await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
+ if(fullLocale){const r=await get();assert.ok(r.localization?.catalogue?.entries>0,'exact original text catalogue missing '+JSON.stringify(r.localization));assert.equal(r.localization.packEntries,0);assert.ok(r.localization.catalogue.counts.cube>0&&r.localization.catalogue.counts.story>0&&r.localization.catalogue.counts.item>0);console.log('L10N actual original local text catalogue counts PASS',JSON.stringify(r.localization.catalogue));}
  assert.equal(await reject(classicBackup),true);
  await play(true);
  if(nativeExtended)await wait('actual initial native message glyphs',r=>r.enhanced.nativeText.draws.message>0);
@@ -131,7 +132,13 @@ try{
    };
    if(visualRepair){
      await openShop(210,58,'ship-info');
-     await tap('[data-key="40"]');await panel('hangar');
+     if(fullLocale){
+       const s=(await get()).enhanced.shipDescription;
+       assert.ok(s.paragraphs>0&&s.lines>0&&s.drawn>0&&s.stats,'original descriptions and stats missing');
+       for(let i=0;i<s.pages;i++)await tap('[data-key="40"]');
+       console.log('L10N restored original ship description plus factual stats PASS',JSON.stringify(s));
+     }else await tap('[data-key="40"]');
+     await panel('hangar');
    }
    await openShop(210,74,'upgrades');
    await openShop(210,58,'equipment');
@@ -189,7 +196,7 @@ try{
      assert.equal(await ev('navigator.onLine'),false);
      return {build:c.build,cache:c.cacheVersion,revision:c.checkpoint.revision};
    }
-   const priorBuild=updateRepair?'TE01-e1.3-r1':visualRepair?'TE01-e1.3':nativeExtended?'TE01-e1.1':'TE01-e1';
+   const priorBuild=fullLocale?'TE01-e1.3-r1-u1':updateRepair?'TE01-e1.3-r1':visualRepair?'TE01-e1.3':nativeExtended?'TE01-e1.1':'TE01-e1';
    const rollback=await changeVersion(previous,priorBuild),updated=await changeVersion(enhanced,enhancedBuild);
    console.log('TE01 actual Enhanced '+enhancedBuild+'→'+priorBuild+'→'+enhancedBuild+' rollback/update, cold offline and native checkpoint retention PASS',JSON.stringify({rollback,updated}));
  }
