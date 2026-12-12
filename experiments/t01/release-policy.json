@@ -48,7 +48,9 @@
     "THIRD-PARTY-NOTICES.txt",
     "sources.html",
     "game-sw.js",
-    "package.json"
+    "package.json",
+    "mobile-ui.mjs",
+    "mobile.css"
   ],
   "sourceArchives": [
     "engine-source.tar.gz",
@@ -63,7 +65,8 @@
     "mainint.c",
     "menus.c",
     "platform_emscripten.c",
-    "tyrian2.c"
+    "tyrian2.c",
+    "video.c"
   ],
   "modificationNotice": "Modified by CLASSIC, 2026-12-12.",
   "excludedSDLSourcePrefixes": [

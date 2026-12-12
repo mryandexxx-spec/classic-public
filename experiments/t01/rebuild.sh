@@ -27,7 +27,7 @@ PY
 export EMCC_LOCAL_PORTS="sdl2=$RUNTIME/SDL2"
 export EM_PORTS="$OUT/ports"
 # The port is built from the included SDL2 source in a fresh port directory.
-for f in play.html play.mjs import.mjs input.mjs save.mjs offline.mjs game.webmanifest game-icon.svg sources.html THIRD-PARTY-NOTICES.txt index.html probe.mjs; do
+for f in play.html play.mjs import.mjs input.mjs save.mjs offline.mjs game.webmanifest game-icon.svg sources.html mobile-ui.mjs mobile.css THIRD-PARTY-NOTICES.txt index.html probe.mjs; do
   cp "$KIT/shell/$f" "$OUT/site/"
 done
 cp "$KIT/engine/COPYING" "$OUT/site/COPYING"

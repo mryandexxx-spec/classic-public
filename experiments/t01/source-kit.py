@@ -9,7 +9,7 @@ kit=out/"source-kit"
 kit.mkdir()
 shutil.copytree(engine,kit/"engine")
 (kit/"shell").mkdir()
-names=["build.sh","compile.sh","rebuild.sh","source-kit.py","patch-engine.py","package.py","probe.c","probe.mjs","index.html","play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","game-sw.template.js","game.webmanifest","game-icon.svg","NOTICES.md","README.md","release.py","release-policy.json","sources.html"]
+names=["build.sh","compile.sh","rebuild.sh","source-kit.py","patch-engine.py","package.py","probe.c","probe.mjs","index.html","play.html","play.mjs","import.mjs","save.mjs","input.mjs","offline.mjs","game-sw.template.js","game.webmanifest","game-icon.svg","NOTICES.md","README.md","release.py","release-policy.json","sources.html","mobile-ui.mjs","mobile.css"]
 for name in names:
     shutil.copy2(shell/name,kit/"shell"/name)
 shutil.copytree(shell/"licenses",kit/"shell"/"licenses")

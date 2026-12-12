@@ -8,8 +8,8 @@ import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const root=resolve(process.argv[2]),archive=resolve(process.argv[3]);
-const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html']);
-const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.md':'text/plain','.txt':'text/plain'};
+const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css']);
+const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.md':'text/plain','.txt':'text/plain','.css':'text/css'};
 const server=createServer((req,res)=>{try{const p=new URL(req.url,'http://127.0.0.1').pathname;if(!allowed.has(p)){res.writeHead(404);res.end();return}const data=readFileSync(join(root,p.slice(1)));res.writeHead(200,{'Content-Type':mime[extname(p)]||'text/plain','Cache-Control':'no-store'});res.end(data)}catch{if(!res.headersSent)res.writeHead(404);res.end()}});
 const profile=mkdtempSync(join(tmpdir(),'classic-t01b-'));let chrome,ws;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -81,11 +81,24 @@ try{
   await send('Page.reload');await waitReport('live fresh offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.checkpoint.revision===0,25000);
   await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
   await tap('#start');await menu('title');
-  await select('gameplay');
-  await tap('[data-key="81"]');await menu('gameplay',1);
-  await select('episode');await menu('episode',0);
-  await select('difficulty');await menu('difficulty',1);
-  await tap('[data-key="40"]');
+  // Direct touch coordinates enter original menus, not a synthetic shortcut.
+  const gameTap=async(x,y)=>{
+    const p=await touchPoint('#screenTouch',1,x/160-1,y/100-1);
+    await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await sleep(65);
+    await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const measure=async(width,height)=>{
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+    const l=await waitReport('viewport layout',r=>r.layout&&r.layout.orientation===(width>=height?'landscape':'portrait')&&Math.abs(r.layout.frame.width/r.layout.frame.height-1.6)<.01,4000);
+    const geometry=await evalJS("(()=>{const a=document.querySelector('#frame').getBoundingClientRect(),p=document.querySelector('#pad').getBoundingClientRect(),b=document.querySelector('#acts').getBoundingClientRect();const hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {w:a.width,h:a.height,overlap:hit(a,p)||hit(a,b),rootScroll:document.documentElement.scrollHeight>innerHeight}})()");
+    assert.equal(geometry.overlap,false);assert.equal(geometry.rootScroll,false);assert.ok(geometry.w>160&&geometry.h>100);return geometry;
+  };
+  const portrait=await measure(393,852),landscape=await measure(852,393);
+  console.log('R4 actual portrait and landscape non-overlap PASS',JSON.stringify({portrait,landscape}));
+  await gameTap(160,110);await menu('gameplay');
+  await gameTap(160,83);await menu('episode',0);
+  await gameTap(80,56);await menu('difficulty',1);
+  await gameTap(160,83);
   // Original intermissions can wait for input; acknowledge them normally.
   let live=null;
   for(let i=0;i<60;i++){
@@ -118,6 +131,23 @@ try{
   // Capture an actual user-triggered download through CDP. The file is
   // transient, no save content in CI logs or artifacts.
   const downloads=join(profile,'backups');await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+  // Open actual native pause, then settings; change to relative drag.
+  await tap('#optionsGame');await menu('pause');
+  await until(()=>evalJS("!document.querySelector('#settingsPanel').hidden"),5000);
+  await evalJS("(()=>{const el=document.querySelector('#controlPref');el.value='drag';el.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+  await tap('#closeOptions');await tap('[data-key="40"]');
+  const dragStart=await waitReport('resumed with drag mode',r=>r.live&&r.prefs.control==='drag',5000);
+  const d0=await touchPoint('#screenTouch',1,0,0),d1=await touchPoint('#screenTouch',1,-0.26,0.18),f2=await touchPoint('[data-key="44"]',2);
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[d0]});
+  await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[d0,f2]});
+  let dragged;
+  try{
+    await send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[d1,f2]});
+    dragged=await waitReport('native relative drag and fire',r=>r.live&&r.player.x<dragStart.player.x-3&&r.player.y>dragStart.player.y+3&&r.shots>dragStart.shots&&r.dragConsumed>0,3500);
+  }finally{await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}
+  await waitReport('drag release',r=>r.live&&r.held.length===0&&r.nativeKeys===0,3000);
+  console.log('R4 actual native relative drag/fire PASS',JSON.stringify({before:dragStart.player,after:dragged.player,consumed:dragged.dragConsumed}));
+  await tap('#optionsGame');await menu('pause');await until(()=>evalJS("!document.querySelector('#settingsPanel').hidden"),5000);
   await tap('#exportSave');
   const backupPath=join(downloads,'tyrian21-classic-save.json');
   const backup=await until(()=>{try{const b=readFileSync(backupPath,'utf8');return b&&JSON.parse(b)?b:null}catch{return null}},10000);
@@ -135,11 +165,10 @@ try{
   await choose(backupPath,'#backupInput');
   const restored=await waitReport('real backup import',r=>r.backupAttempt===2&&r.importedSave===true);
   assert.equal(restored.checkpoint.digest,retained.checkpoint.digest);
-  await tap('#start');await menu('title');const titleBeforeLoad=(await get()).titleVisits;await tap('[data-key="81"]');await waitReport('load title selection',r=>r.menu==='title'&&r.titleVisits>titleBeforeLoad,5000);await tap('[data-key="40"]');await menu('load',0);
-  // Wrap backwards twice from slot 1 to LAST LEVEL (slot 11).
-  await tap('[data-key="82"]');await menu('load',11);
-  await tap('[data-key="82"]');await menu('load',10);
-  await tap('[data-key="40"]');
+  assert.equal(restored.prefs.control,'drag','mobile preference retained');
+  await tap('#start');await menu('title');await gameTap(160,123);await menu('load',0);
+  // Original load menu row 11 is the native LAST LEVEL slot.
+  await gameTap(100,164);
   const loaded=await waitReport('native slot 11 loaded',r=>r.nativeLoaded?.slot===11,10000);
   assert.deepEqual(loaded.nativeLoaded,nativeMeta);
   assert.equal(exceptions.length,0,exceptions.join('\n'));

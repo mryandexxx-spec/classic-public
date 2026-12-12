@@ -9,7 +9,7 @@ mkdir -p "$3"
 SITE="$(cd "$3" && pwd)"
 test ! -e "$ENGINE/data"
 emcc --version | head -1 | grep -F '6.0.0 (afa15e0c56d1292e073c2c91bafc1d5e0cdf0dd3)'
-EXPORTS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key,_t01_save_valid
+EXPORTS=_main,_t01_render,_t01_frame,_t01_rng,_t01_input,_t01_episode_mask,_vpad_set_key,_t01_save_valid,_t01_menu_tap,_t01_action_scancode
 if test -n "${CLASSIC_RELINK_TEST:-}"; then EXPORTS="$EXPORTS,_classic_relink_marker"; fi
 cd "$ENGINE"
 emcc src/*.c "$SHELLROOT/probe.c" -I src \
