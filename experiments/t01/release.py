@@ -58,6 +58,7 @@ def verify_sources(folder):
     require(set(json.loads(e["linked-libraries.json"]))==set(POL["libraries"]),"unreviewed linked library")
     archives=json.loads(e["linked-archives.json"])
     require(set(archives)==set(POL["libraries"]) and all(x["objects"]>0 and re.fullmatch("[0-9a-f]{64}",x["sha256"]) for x in archives.values()),"missing linked archive evidence")
+    require(not any(n.startswith("SDL2/"+p) for n in r for p in POL["excludedSDLSourcePrefixes"]),"unlinked SDL test subtree included")
     ri=json.loads(r["runtime-inventory.json"])
     require(set(ri)==set(r)-{"runtime-inventory.json"},"runtime source manifest mismatch")
     for n,b in r.items():

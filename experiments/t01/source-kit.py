@@ -29,11 +29,24 @@ runtime=out/"runtime-source"
 for name in ["src","include"]:
     shutil.copytree(sdl/name,runtime/"SDL2"/name)
 shutil.copy2(sdl/"LICENSE.txt",runtime/"SDL2"/"LICENSE.txt")
+# The SDL port recipe compiles no HIDAPI test GUI, HID test utility or SDL
+# test-image/sample source. Exclude these exact source subtrees, not any
+# linked component. Preserve source-specific license files above them.
+excluded=policy["excludedSDLSourcePrefixes"]
+for prefix in excluded:
+    p=runtime/"SDL2"/prefix
+    assert p.is_dir(),p
+    shutil.rmtree(p)
+recipe=(sdk/"tools/ports/sdl2.py").read_text()
+port_sources=re.search(r"srcs = '''(.*?)'''.split\(\)",recipe,re.S).group(1).split()
+assert all(not any(("src/"+n).startswith(prefix) for prefix in excluded) and (runtime/"SDL2"/"src"/n).is_file() for n in port_sources),"excluded a compiled SDL input"
+print("R3 excludes only unlinked SDL test trees",excluded)
 # Ensure the copied SDL tree really matches the checksum-pinned archive.
 with zipfile.ZipFile(archive) as z:
     expected={n.removeprefix("SDL-release-2.32.10/") for n in z.namelist()
               if n.startswith("SDL-release-2.32.10/") and not n.endswith("/")
               and (n.startswith("SDL-release-2.32.10/src/") or n.startswith("SDL-release-2.32.10/include/") or n=="SDL-release-2.32.10/LICENSE.txt")}
+    expected={n for n in expected if not any(n.startswith(prefix) for prefix in excluded)}
     actual={p.relative_to(runtime/"SDL2").as_posix() for p in (runtime/"SDL2").rglob("*") if p.is_file()}
     assert actual==expected,actual^expected
     for n in actual: assert (runtime/"SDL2"/n).read_bytes()==z.read("SDL-release-2.32.10/"+n),n
@@ -144,9 +157,14 @@ automatically a cleared public release. The original Tyrian data is NOT included
 obtain the unmodified freeware archive from the upstream URL in NOTICES.md.
 """)
 runtime_hashes={}
+nontext=[]
 for p in sorted(runtime.rglob("*")):
     assert not p.is_symlink(),p
-    if p.is_file(): runtime_hashes[p.relative_to(runtime).as_posix()]=hashlib.sha256(p.read_bytes()).hexdigest()
+    if p.is_file():
+        n=p.relative_to(runtime).as_posix();data=p.read_bytes()
+        if b"\0" in data: nontext.append(n)
+        runtime_hashes[n]=hashlib.sha256(data).hexdigest()
+assert not nontext,f"nontext runtime members: {nontext}"
 (runtime/"runtime-inventory.json").write_text(json.dumps(runtime_hashes,sort_keys=True,indent=2)+"\n")
 # Do not include any original game archive, binaries, or unrelated upstream
 # web assets. Archive only the engine and runtime source snapshots above.

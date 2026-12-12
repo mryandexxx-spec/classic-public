@@ -65,5 +65,10 @@
     "platform_emscripten.c",
     "tyrian2.c"
   ],
-  "modificationNotice": "Modified by CLASSIC, 2026-12-12."
+  "modificationNotice": "Modified by CLASSIC, 2026-12-12.",
+  "excludedSDLSourcePrefixes": [
+    "src/hidapi/testgui/",
+    "src/hidapi/hidtest/",
+    "src/test/"
+  ]
 }
