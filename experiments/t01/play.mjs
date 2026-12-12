@@ -2,7 +2,7 @@
 import {importOriginal,persistOriginal,restoreOriginal} from './import.mjs';
 const $=id=>document.getElementById(id);
 const status=$('status'), start=$('start'), input=$('archive'), canvas=$('canvas');
-const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null};
+const report=globalThis.t01Game={phase:'loading',titleVisits:0,levelTicks:0,frames:0,gameFrames:0,distinctGameFrames:0,errors:[],archive:null,importAttempt:0,stage:'initializing'};
 const lines=[],seen=new Set();
 let engine,valid=null,busy=false,started=false;
 function fail(e){const msg=String(e?.message||e);report.errors.push(msg);report.phase='error';status.textContent=msg;$('error').textContent=msg;$('error').hidden=false}
@@ -48,8 +48,8 @@ async function prepare(data,restored){
   report.phase='ready';start.disabled=false;note('Оригинал проверен. Можно играть.');
 }
 async function load(file){
-  if(busy||started)return;busy=true;start.disabled=true;report.phase='importing';$('error').hidden=true;
-  try{note('Проверка архива…');const data=await importOriginal(file);await persistOriginal(data);await prepare(data,false)}
+  if(busy||started)return;busy=true;start.disabled=true;report.phase='importing';report.importAttempt++;report.stage='validating-zip';$('error').hidden=true;
+  try{note('Проверка архива…');const data=await importOriginal(file);report.stage='persisting-archive';await persistOriginal(data);report.stage='preparing-engine';await prepare(data,false);report.stage='ready'}
   catch(e){fail(e);if(valid&&engine){report.phase='ready';start.disabled=false}}
   finally{busy=false}
 }

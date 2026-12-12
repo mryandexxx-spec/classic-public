@@ -10,6 +10,9 @@ const requireOk=(v,msg)=>{if(!v)throw Error(msg)};
 const crcTable=Uint32Array.from({length:256},(_,i)=>{let n=i;for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
 export function crc32(bytes){let n=0xffffffff;for(const b of bytes)n=crcTable[(n^b)&255]^(n>>>8);return (n^0xffffffff)>>>0}
 export async function sha256(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')}
+// The pinned DOS release uses literal punctuation in four resource names.
+// Admit exactly those leaf names; do not broaden directory or path syntax.
+const dosNames=new Set(['newsh#.shp','newsh^.shp','newsh~.shp','shapes).dat']);
 const allowed=/^(?:cubetxt[1-4]\.dat|levels[1-4]\.dat|tyrian[1-4]\.lvl|demo\.[1-5]|newsh[a-z0-9]+\.shp|shapes[a-z0-9]+\.dat|estsc\.shp|tshp2\.pcx|music\.mus|palette\.dat|tyrend\.anm|tyrian\.(?:cdt|hdt|pic|shp|snd)|tyrianc\.shp|voicesc?\.snd)$/;
 const required=['palette.dat','tyrian.shp','tyrian.hdt','tyrian.pic','music.mus','tyrian.snd','voices.snd','demo.1',...Array.from({length:4},(_,i)=>['tyrian'+(i+1)+'.lvl','levels'+(i+1)+'.dat','cubetxt'+(i+1)+'.dat']).flat()];
 async function inflateBounded(input,expected){
@@ -38,7 +41,7 @@ export async function parseZip(bytes){
     requireOk(size<=MAX_ENTRY&&compressed<=MAX_ZIP&&size!==0xffffffff&&compressed!==0xffffffff,'ZIP entry size limit');
     total+=size;requireOk(total<=MAX_TOTAL,'ZIP total output limit');
     const name=decode(p+46,nl).toLowerCase(),dir=name.endsWith('/'),parts=(dir?name.slice(0,-1):name).split('/');
-    requireOk(parts.length<=4&&parts.every(x=>/^[a-z0-9][a-z0-9_. -]*$/.test(x)&&x!=='.'&&x!=='..'&&!x.endsWith('.')&&!x.endsWith(' ')),'unsafe ZIP path');
+    requireOk(parts.length<=4&&parts.every((x,j)=>((/^[a-z0-9][a-z0-9_. -]*$/.test(x)&&x!=='.'&&x!=='..'&&!x.endsWith('.')&&!x.endsWith(' '))||(!dir&&j===parts.length-1&&dosNames.has(x)))),'unsafe ZIP path');
     requireOk(!seen.has(name),'duplicate ZIP path');seen.add(name);
     requireOk(((attr>>>16)&0xf000)!==0xa000,'ZIP symlink forbidden');
     requireOk(!dir||size===0,'invalid ZIP directory');
@@ -52,7 +55,7 @@ export async function parseZip(bytes){
   const out=new Map();let parent=null;
   for(const entry of entries){
     const base=entry.parts.at(-1);
-    if(entry.dir||!allowed.test(base))continue;
+    if(entry.dir||(!allowed.test(base)&&!dosNames.has(base)))continue;
     const prefix=entry.parts.slice(0,-1).join('/');
     if(parent===null)parent=prefix;
     requireOk(prefix===parent&&!out.has(base)&&entry.size>0,'ambiguous or empty game data');

@@ -28,3 +28,10 @@ test('reject malformed ZIP and corrupted payload',async()=>{
 test('production import rejects synthetic content regardless of valid ZIP structure',async()=>{
  assert.match(ORIGINAL_SHA256,/^[a-f0-9]{64}$/);await assert.rejects(importOriginal(new Blob([zip(names)])),/SHA-256/);
 });
+
+test('original DOS punctuation is allowed only in exact resource leaf names',async()=>{
+ const special=['newsh#.shp','newsh^.shp','newsh~.shp','shapes).dat'];
+ const files=await parseZip(zip([...names,...special.map(n=>'TYRIAN21/'+n.toUpperCase())]));
+ for(const n of special)assert.ok(files.has(n),n);
+ for(const bad of ['TYRIAN21/newsh#.exe','TYRIAN21/newsh%.shp','TYRIAN21/newsh#.shp/other.dat','TYRIAN21/../newsh#.shp','TYRIAN21\\newsh#.shp'])await assert.rejects(parseZip(zip([...names,bad])),/unsafe ZIP path/);
+});

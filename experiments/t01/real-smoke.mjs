@@ -25,7 +25,7 @@ try{
   const send=(method,params={})=>new Promise((ok,no)=>{const n=++id;waiting.set(n,{ok,no});ws.send(JSON.stringify({id:n,method,params}))});
   const evalJS=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error('eval failed');return r.result.value};
   const get=()=>evalJS('globalThis.t01Game||null');
-  const waitPhase=phase=>until(async()=>{const r=await get();return r?.phase===phase?r:null},25000);
+  const waitPhase=async(phase,attempt=0)=>{try{return await until(async()=>{const r=await get();if(!r||r.importAttempt<attempt)return null;if(r.phase===phase)return r;if(r.phase==='error')throw Error('Unexpected game error: '+JSON.stringify(r));return null},25000)}catch(e){throw Error('Waiting for '+phase+' (attempt '+attempt+'): '+e.message+'; report='+JSON.stringify(await get()))}};
   const choose=async path=>{const {root}=await send('DOM.getDocument');const {nodeId}=await send('DOM.querySelector',{nodeId:root.nodeId,selector:'#archive'});await send('DOM.setFileInputFiles',{nodeId,files:[path]})};
   const click=async selector=>{
     const point=await evalJS('(()=>{const r=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()');
@@ -34,15 +34,15 @@ try{
   };
   await send('Runtime.enable');await send('Page.enable');await send('DOM.enable');await send('Page.navigate',{url});
   await waitPhase('needs-data');
-  const invalid=join(profile,'invalid.zip');writeFileSync(invalid,Buffer.alloc(64));await choose(invalid);const bad=await waitPhase('error');assert.match(bad.errors.at(-1),/SHA-256/);assert.equal(bad.archive,null);
-  await choose(archive);let ready=await waitPhase('ready');assert.equal(ready.archive.restored,false);assert.ok(ready.archive.count>=20);assert.equal(ready.errors.length,1,'only deliberately rejected archive');
-  await send('Page.reload');ready=await until(async()=>{const r=await get();return r?.phase==='ready'&&r.archive?.restored?r:null},25000);assert.equal(ready.errors.length,0);
+  const invalid=join(profile,'invalid.zip');writeFileSync(invalid,Buffer.alloc(64));await choose(invalid);const bad=await waitPhase('error',1);assert.match(bad.errors.at(-1),/SHA-256/);assert.equal(bad.archive,null);
+  await choose(archive);let ready=await waitPhase('ready',2);assert.equal(ready.archive.restored,false);assert.ok(ready.archive.count>=20);assert.equal(ready.errors.length,1,'only deliberately rejected archive');
+  await send('Page.reload');ready=await until(async()=>{const r=await get();if(r?.phase==='error')throw Error('Restore: '+JSON.stringify(r));return r?.phase==='ready'&&r.archive?.restored?r:null},25000);assert.equal(ready.errors.length,0);
   console.log('T01B original local ZIP import and IndexedDB reload PASS',JSON.stringify(ready.archive));
   await click('#start');await until(async()=>{const r=await get();if(r?.phase==='error')throw Error(JSON.stringify(r));return r?.phase==='title'&&r.titleVisits>=1?r:null},45000);
   // Actual menu selection via five Down touches and OK, no C shortcut.
   for(let i=0;i<5;i++){
     const prev=(await get()).titleVisits;await click('[data-key="81"]');
-    await until(async()=>{const r=await get();return r.titleVisits>prev?r:null},5000);
+    try{await until(async()=>{const r=await get();if(r?.phase==='error')throw Error(JSON.stringify(r));return r.titleVisits>prev?r:null},5000)}catch(e){throw Error('Menu Down '+(i+1)+': '+e.message+'; report='+JSON.stringify(await get()))}
   }
   await click('[data-key="40"]');
   const result=await until(async()=>{const r=await get();if(r?.phase==='error'||r?.errors.length)throw Error(JSON.stringify(r));return r?.loadedDemo&&r.levelTicks>=30&&r.gameFrames>=20&&r.distinctGameFrames>=3?r:null},35000);
