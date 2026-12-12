@@ -31,3 +31,8 @@ test('native draw evidence is attributed by the renderer before input-ready, not
  for(const [screen,count] of [['episode',0],['difficulty',-1],['unknown',9],['setup',NaN],['__proto__',1]])assert.equal(recordNativeDraw(draws,screen,count),false);
  assert.deepEqual(draws,{title:10,gameplay:5});
 });
+
+test('expanded native panels and messages retain explicit positive glyph evidence',()=>{
+ const draws={};for(const name of ['settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','message','pause'])assert.equal(recordNativeDraw(draws,name,3),true);
+ assert.equal(Object.keys(draws).length,12);assert.equal(recordNativeDraw(draws,'equipment',0),false);assert.equal(draws.equipment,3);
+});

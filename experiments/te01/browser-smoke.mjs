@@ -8,7 +8,7 @@ import {resolve,join,extname} from 'node:path';
 import {spawn} from 'node:child_process';
 import assert from 'node:assert/strict';
 const enhanced=resolve(process.argv[2]),classic=resolve(process.argv[3]),archive=resolve(process.argv[4]);
-const nativeRU=process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=nativeRU?'TE01-e1.1':'TE01-e1';
+const nativeExtended=process.env.EXPECT_NATIVE_RU==='3',nativeRU=nativeExtended||process.env.EXPECT_NATIVE_RU==='1', enhancedBuild=nativeExtended?'TE01-e1.3':nativeRU?'TE01-e1.1':'TE01-e1';
 const previous=process.argv[5]?resolve(process.argv[5]):null;let enhancedRoot=enhanced;
 const allowed=new Set(['/play.html','/play.mjs','/import.mjs','/engine.js','/engine.wasm','/save.mjs','/input.mjs','/offline.mjs','/game-sw.js','/game.webmanifest','/game-icon.svg','/package.json','/COPYING','/NOTICES.md','/LGPL-2.1.txt','/THIRD-PARTY-NOTICES.txt','/sources.html','/mobile-ui.mjs','/mobile.css','/enhanced.mjs','/enhanced.css','/edition.json']);
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.json':'application/json','.css':'text/css'};
@@ -42,6 +42,18 @@ try{
  const menu=name=>wait('menu '+name,r=>r.menu===name);
  const nav=async(e,build)=>{await send('Page.navigate',{url:url(e)});await wait('new '+build,r=>r.build===build&&['ready','needs-data'].includes(r.phase))};
  const importGame=async()=>{await choose();return wait('ready original and SW',r=>r.phase==='ready'&&r.archive?.count===69&&r.offline==='ready')};
+ const panel=screen=>wait('actual native '+screen,r=>r.enhanced?.nativeText?.panel===screen&&r.enhanced.nativeText.draws[screen]>0);
+ const checkSettings=async()=>{
+   await gameTap(160,162);await panel('settings');
+   await gameTap(95,43);await panel('settings-graphics');
+   await gameTap(95,64);await panel('settings');
+   await gameTap(95,64);await panel('settings-sound');
+   await gameTap(95,85);await panel('settings');
+   const visits=(await get()).titleVisits;
+   await gameTap(95,106);
+   await wait('return to original title',r=>r.menu==='title'&&r.titleVisits>visits&&r.enhanced.nativeText.panel==='title');
+   console.log('TE01 E1.3 native title settings / graphics / sound touch navigation PASS');
+ };
  const play=async(russian)=>{
    await tap('#start');await menu('title');
    const nativeMenu=async name=>{await menu(name);if(russian&&nativeRU)await wait('actual Cyrillic glyph draw '+name,r=>r.menu===name&&r.enhanced.nativeText.language==='ru'&&r.enhanced.nativeText.draws[name]>0)};
@@ -49,6 +61,7 @@ try{
      await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===33));
      assert.equal(await ev('document.querySelector("#teMenu")===null'),true);
      await nativeMenu('title');
+     if(nativeExtended)await checkSettings();
    }else if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
    const select=async(i,x,y)=>russian&&!nativeRU?tap('#teMenu button[data-menu-index="'+i+'"]'):gameTap(x,y);
    await select(0,160,110);await nativeMenu('gameplay');await select(1,160,83);await nativeMenu('episode');await select(0,nativeRU&&russian?40:80,56);await nativeMenu('difficulty');await select(1,160,83);
@@ -66,6 +79,7 @@ try{
  await nav('tyrian-enhanced',enhancedBuild);await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
  assert.equal(await reject(classicBackup),true);
  await play(true);
+ if(nativeExtended)await wait('actual initial native message glyphs',r=>r.enhanced.nativeText.draws.message>0);
  const h=await wait('real Enhanced cockpit',r=>r.live&&r.enhanced.hud?.active&&r.enhanced.equipment.ship&&r.enhanced.equipment.weapons[0]);
  assert.equal(h.enhanced.preferences.auto,false);assert.equal(h.enhanced.assistShots,0);assert.ok(h.enhanced.hud.shieldMax>0);assert.ok(h.enhanced.equipment.ship.armor>0);
  const w=h.enhanced.equipment.weapons[0];assert.ok(w.id>0&&w.level>0&&w.energy>=0&&w.intervalTicks>=1);assert.equal(await ev('document.querySelector("#teHud").hidden'),false);
@@ -76,6 +90,7 @@ try{
  await tap('#closeOptions');await tap('[data-key="40"]');
  const shot=await wait('actual normal autofire',r=>r.live&&r.enhanced.assistShots>0&&r.shots>h.shots&&(r.nativeKeys&16)===0,5000);
  await tap('#optionsGame');await menu('pause');await until(()=>ev('!document.querySelector("#settingsPanel").hidden'));
+ if(nativeExtended)await wait('actual native pause glyphs',r=>r.enhanced.nativeText.draws.pause>0);
  const stopped=await get();await sleep(500);assert.equal((await get()).enhanced.assistShots,stopped.enhanced.assistShots);
  assert.ok(stopped.enhanced.session.activeMs>0&&stopped.enhanced.stored);
  const records=await ev("(async()=>{const m=await import('./enhanced.mjs');return m.listFlights(localStorage)})()");assert.equal(records.filter(x=>x.id===stopped.launch).length,1);assert.ok(records.find(x=>x.id===stopped.launch).assistedVolleys>0);
@@ -90,6 +105,38 @@ try{
  await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
  assert.equal(cold.checkpoint.digest,stopped.checkpoint.digest);assert.equal(cold.enhanced.preferences.auto,true);
  if(nativeRU){assert.equal(cold.enhanced.preferences.language,'original');await tap('#start');await menu('title');const english=await wait('original language after cold restart',r=>r.menu==='title'&&r.enhanced.nativeText.language==='original');assert.deepEqual(english.enhanced.nativeText.fonts,{});assert.deepEqual(english.enhanced.nativeText.draws,{});console.log('TE01 native Cyrillic glyph rendering, original touch menus and offline English fallback PASS')}
+ if(nativeExtended){
+   await ev('(()=>{const e=document.querySelector("#teLanguage");e.value="ru";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+   const from=await wait('Russian preference restored',r=>r.enhanced.preferences.language==='ru');
+   await send('Page.reload');await wait('campaign offline relaunch',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==from.launch);
+   await tap('#start');await menu('title');await panel('title');
+   await gameTap(160,110);await menu('gameplay');
+   await gameTap(160,60);await menu('episode');
+   await gameTap(40,56);await menu('difficulty');
+   await gameTap(160,83);
+   // Original episode start may present intermission text before its shop.
+   let hangar=false;
+   for(let i=0;i<60;i++){
+     const r=await get();if(r?.phase==='error'||r?.saveError)throw Error(JSON.stringify(r));
+     if(r?.menu==='shop'&&r.enhanced.nativeText.panel==='hangar'){hangar=true;break}
+     if(r?.menu==='intermission')await tap('[data-key="40"]');
+     await sleep(350);
+   }
+   assert.ok(hangar,'native campaign hangar not reached '+JSON.stringify(await get()));
+   const openShop=async(x,y,target)=>{
+     for(let i=0;i<3;i++){await gameTap(x,y);await sleep(350);if((await get()).enhanced.nativeText.panel===target)break}
+     await panel(target);
+   };
+   await openShop(210,74,'upgrades');
+   await openShop(210,58,'equipment');
+   await tap('[data-key="41"]');await panel('upgrades');
+   await tap('[data-key="41"]');await panel('hangar');
+   await openShop(210,90,'shop-options');
+   await tap('[data-key="41"]');await panel('hangar');
+   await openShop(210,106,'navigation');
+   await tap('[data-key="41"]');await panel('hangar');
+   console.log('TE01 E1.3 actual native campaign hangar, equipment preview/cancel, shop settings and navigation PASS');
+ }
  await nav('tyrian','T01C-r4');const old=await wait('Classic separate cold offline',r=>r.phase==='ready'&&r.archive?.restored&&r.offline==='ready');
  assert.equal(old.checkpoint.revision,classicRevision);assert.equal(old.checkpoint.digest,classicDigest);assert.equal(await reject(enhancedBackup),true);
  const scopes=await ev("(async()=>{const r=await navigator.serviceWorker.getRegistrations();return r.map(x=>new URL(x.scope).pathname).sort()})()");

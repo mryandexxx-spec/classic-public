@@ -136,19 +136,19 @@ jobs:
           trap 'rm -rf "$RUNNER_TEMP/te01-original"' EXIT
           curl --fail --location --proto '=https' --proto-redir '=https' --max-redirs 3 --max-time 45 --max-filesize 16777216 -o "$RUNNER_TEMP/te01-original/tyrian21.zip" https://camanis.net/tyrian/tyrian21.zip
           echo "7790d09a2a3addcd33c66ef063d5900eb81cc9c342f4807eb8356364dd1d9277  $RUNNER_TEMP/te01-original/tyrian21.zip" | sha256sum --check
-          EXPECT_NATIVE_RU=1 timeout 180s node experiments/te01/browser-smoke.mjs "$RUNNER_TEMP/te01/site" "$RUNNER_TEMP/classic-r4/site/tyrian" "$RUNNER_TEMP/te01-original/tyrian21.zip"
+          EXPECT_NATIVE_RU=3 timeout 180s node experiments/te01/browser-smoke.mjs "$RUNNER_TEMP/te01/site" "$RUNNER_TEMP/classic-r4/site/tyrian" "$RUNNER_TEMP/te01-original/tyrian21.zip"
       - name: Verify standalone Enhanced paired runtime and source candidate
         run: |
           set -euo pipefail
           python3 "$RUNNER_TEMP/te01-src/release.py" assemble "$RUNNER_TEMP/te01" "$RUNNER_TEMP/te01-candidate"
           mkdir "$RUNNER_TEMP/te01-upload"
-          tar -czf "$RUNNER_TEMP/te01-upload/te01-e1.1.tar.gz" -C "$RUNNER_TEMP/te01-candidate" .
-          test "$(stat -c %s "$RUNNER_TEMP/te01-upload/te01-e1.1.tar.gz")" -lt 25000000
+          tar -czf "$RUNNER_TEMP/te01-upload/te01-e1.3.tar.gz" -C "$RUNNER_TEMP/te01-candidate" .
+          test "$(stat -c %s "$RUNNER_TEMP/te01-upload/te01-e1.3.tar.gz")" -lt 25000000
       - name: Retain standalone source-complete experimental candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: te01-e1.1-candidate
-          path: ${{ runner.temp }}/te01-upload/te01-e1.1.tar.gz
+          name: te01-e1.3-candidate
+          path: ${{ runner.temp }}/te01-upload/te01-e1.3.tar.gz
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
