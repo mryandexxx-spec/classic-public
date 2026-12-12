@@ -130,7 +130,7 @@ def compact(game,classic,output,previous,source_asset):
     shared="../tyrian/source/t01c-r4/runtime-source.tar.gz"
     require(page.count(old)==1 and page.count(runtime_link)==1,"source link anchors")
     page=page.replace(old,new).replace(runtime_link,shared)
-    page=page.replace("</body>","<p>Исходники движка доступны в версионном GitHub Release; исходники зависимостей совпадают с Classic R4 по каждому файлу. Оба архива доступны бесплатно. В полном парном архиве исходники движка находятся в каталоге sources/. Контрольные суммы — в составе выпуска.</p><p><a href=\""+source_url("previous")+"\">Исходники предыдущей версии E1.1</a></p></body>")
+    page=page.replace("</body>","<p>Исходники движка доступны в версионном GitHub Release; исходники зависимостей совпадают с Classic R4 по каждому файлу. Оба архива доступны бесплатно. В полном парном архиве исходники движка находятся в каталоге sources/. Контрольные суммы — в составе выпуска.</p><p><a href=\""+source_url("previous")+"\">Исходники предыдущей версии E1.3</a></p><p><a href=\"https://github.com/mryandexxx-spec/classic-public/releases/download/classic-tyrian-enhanced-e1.1/te01-e1.1-engine-source.tar.xz\">Исходники E1.1</a></p></body>")
     (output/"sources.html").write_text(page)
     rows["source-kit/shell/sources.html"]=(output/"sources.html").read_bytes()
     rows["source-kit/BUILDING.md"]=rows["source-kit/BUILDING.md"].replace(b"Extract engine-source.tar.gz and runtime-source.tar.gz side by side.",b"Extract engine-source.tar.xz (or engine-source.tar.gz) and the shared runtime-source.tar.gz side by side. The entire runtime snapshot is byte-identical by member to the Enhanced qualification snapshot.")
@@ -201,7 +201,7 @@ def assemble(classic_zip,enhanced_zip,previous_archive,work):
     source_asset=work/P["enhanced"]["sourceAsset"]
     rel=compact(new,site/"tyrian",site/"tyrian-enhanced",previous,source_asset)
     index=site/"index.html";s=index.read_text();require(s.count("</html>")==1,"launcher anchor")
-    index.write_text(s.replace("</html>",'<p><a href="./tyrian-enhanced/play.html">Tyrian Enhanced E1.3 · отдельная редакция</a></p>\n</html>'))
+    index.write_text(s.replace("</html>",'<p><a href="./tyrian-enhanced/play.html">Tyrian Enhanced E1.3-R1 · отдельная редакция</a></p>\n</html>'))
     before=inventory(old/"site");after=inventory(site)
     require(all(after[k]==v for k,v in before.items() if k!="index.html"),"Classic or lab payload changed")
     size=sum(v["bytes"] for v in after.values())
@@ -212,7 +212,7 @@ def assemble(classic_zip,enhanced_zip,previous_archive,work):
     rows={"tyrian-enhanced/"+n:p.read_bytes() for n,p in paths(site/"tyrian-enhanced").items()}
     n="tyrian/source/t01c-r4/runtime-source.tar.gz";rows[n]=(site/n).read_bytes()
     rows["sources/"+source_asset.name]=source_asset.read_bytes()
-    paired=work/"te01-e1.3-paired.tar.gz";write_tar(rows,paired,"gz")
+    paired=work/"te01-e1.3-r1-paired.tar.gz";write_tar(rows,paired,"gz")
     require(paired.stat().st_size<LIMIT,"paired archive size")
     # Check compressed Pages payload size using the same no-links tar/gzip
     # structure. Upload action is separately bounded in the publish workflow.
