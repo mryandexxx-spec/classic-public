@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {preferences,weaponInfo,autoIntent,flightRecord,saveFlight,listFlights,RECORD_PREFIX,PREF_KEY} from '../experiments/te01/enhanced.mjs';
+import {preferences,weaponInfo,autoIntent,flightRecord,saveFlight,listFlights,RECORD_PREFIX,PREF_KEY,recordNativeDraw} from '../experiments/te01/enhanced.mjs';
 function storage(){const m=new Map();return {get length(){return m.size},key:i=>[...m.keys()][i],getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}}
 test('autofire off by default, only active visible non-settings intent',()=>{
  const s=storage();assert.equal(preferences(s).auto,false);
@@ -22,4 +22,12 @@ test('flight records are per-session and idempotent on repeat writes, pauses and
 });
 test('native language preference defaults to Russian and accepts original only explicitly',()=>{
  const s=storage();assert.equal(preferences(s).language,'ru');s.setItem(PREF_KEY,JSON.stringify({auto:true,language:'original'}));assert.deepEqual(preferences(s),{auto:true,language:'original'});s.setItem(PREF_KEY,JSON.stringify({language:'invalid'}));assert.equal(preferences(s).language,'ru');
+});
+test('native draw evidence is attributed by the renderer before input-ready, not by a stale menu',()=>{
+ const draws={};
+ assert.equal(recordNativeDraw(draws,'title',8),true);
+ assert.equal(recordNativeDraw(draws,'gameplay',5),true);
+ assert.equal(recordNativeDraw(draws,'title',2),true);
+ for(const [screen,count] of [['episode',0],['difficulty',-1],['unknown',9],['setup',NaN],['__proto__',1]])assert.equal(recordNativeDraw(draws,screen,count),false);
+ assert.deepEqual(draws,{title:10,gameplay:5});
 });

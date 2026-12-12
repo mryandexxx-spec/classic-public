@@ -38,6 +38,12 @@ export function listFlights(storage){
   }}catch{}
   return found.sort((a,b)=>b.startedAt-a.startedAt);
 }
+// The C renderer names the screen whose frame actually contained these blits.
+export function recordNativeDraw(draws,screen,count){
+  if(!['title','gameplay','episode','difficulty','setup'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
+  draws[screen]=(draws[screen]||0)+count;
+  return true;
+}
 export function createCockpit({report,storage,isSettings}){
   const $=id=>document.getElementById(id);
   let prefs=preferences(storage),nativeActive=false,lastPaint=0,lastSave=0,lastEquipment=0,menuName=null;
@@ -86,7 +92,7 @@ export function createCockpit({report,storage,isSettings}){
     nativeLanguage:()=>prefs.language==='ru',
     nativeLocale(value){te.nativeText.language=value?'ru':'original'},
     nativeFont(table,count){te.nativeText.fonts[table]=count},
-    nativeDraw(font,count){if(menuName){const d=te.nativeText.draws;d[menuName]=(d[menuName]||0)+count}},
+    nativeDraw(screen,count){recordNativeDraw(te.nativeText.draws,screen,count)},
     levelStart(){flight.start();lastEquipment=0;eq.weapons=[null,null];eq.ship=null},
     advance(kills,cash){flight.advance(kills,cash>>>0);flush()},
     assisted(){flight.assisted();te.assistShots++},

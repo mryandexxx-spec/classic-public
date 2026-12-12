@@ -247,21 +247,51 @@ replace("src/sprite.c","#include <stdlib.h>","#include <stdlib.h>\n#include \"fo
 replace("src/sprite.c","void load_sprites(unsigned int table, FILE *f)\n{",te_ru_sprites+"\nvoid load_sprites(unsigned int table, FILE *f)\n{",1)
 replace("src/sprite.c","assert(sprite_table[table].count <= SPRITES_PER_TABLE_MAX);","assert(sprite_table[table].count <= 151);\n\tif (sprite_table[table].count > 151) abort();",1)
 replace("src/sprite.c","\t\tfread_u8_die(cur_sprite->data, cur_sprite->size, f);\n\t}\n}","\t\tfread_u8_die(cur_sprite->data, cur_sprite->size, f);\n\t}\n\tte_ru_install(table);\n}",1)
-# Actual native glyph draw evidence (not a synthetic JS overlay).
+# Record glyphs within the native menu render cycle, before the existing
+# post-draw input-ready hook. JS input readiness can lag the first frame;
+# it must never be used to attribute a draw to a screen.
+replace("src/font.h","#endif // FONT_H","void te_ru_render_begin(void);\nvoid te_ru_render_end(const char *screen);\n\n#endif // FONT_H",1)
 replace("src/font.c",'#include "sprite.h"','#include "sprite.h"\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif',1)
 p=root/"src/font.c";s=p.read_text()
 a=s.index("void drawFontHv(SDL_Surface *surface,");b=s.index("\nvoid drawFontHvAligned",a)
 part=s[a:b]
-assert part.count("bool highlight = false;")==1 and part.count("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);")==1
-part=part.replace("bool highlight = false;","bool highlight = false;\n\tint te_ru_drawn=0;")
-part=part.replace("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);","blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);\n\t\t\t\tif (sprite_id >= 151 && sprite_id < 184) ++te_ru_drawn;")
-i=part.rindex("\n}")
-part=part[:i]+'''
+assert part.count("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);")==1
+part=part.replace("blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);","blit_sprite_hv(surface, x, y, font, sprite_id, hue, value);\n\t\t\t\tif (te_ru_render_active && sprite_id >= 151 && sprite_id < 184) ++te_ru_render_count;")
+scope=r'''
+/* Only count real blits between begin/end of one native menu frame. */
+static bool te_ru_render_active;
+static unsigned int te_ru_render_count;
+void te_ru_render_begin(void)
+{
+    te_ru_render_count=0;
+    te_ru_render_active=true;
+}
+void te_ru_render_end(const char *screen)
+{
+    unsigned int count=te_ru_render_count;
+    te_ru_render_active=false;
+    te_ru_render_count=0;
 #ifdef __EMSCRIPTEN__
-    if (te_ru_drawn) EM_ASM({ if (Module['teRuDraw']) Module['teRuDraw']($0,$1); }, font,te_ru_drawn);
+    if (count) EM_ASM({ if (Module['teRuDraw']) Module['teRuDraw'](UTF8ToString($0),$1); }, screen,count);
 #endif
-'''+part[i:]
-p.write_text(s[:a]+part+s[b:])
-for name in ["font.c","fonthand.c","fonthand.h","helptext.c","helptext.h","sprite.c","sprite.h"]:
+}
+'''
+p.write_text(s[:a]+scope+"\n"+part+s[b:])
+for path,fn,label in [
+    ("src/tyrian2.c","bool titleScreen(void)","title"),
+    ("src/menus.c","bool gameplaySelect(void)","gameplay"),
+    ("src/menus.c","bool episodeSelect(void)","episode"),
+    ("src/menus.c","bool difficultySelect(void)","difficulty"),
+    ("src/mainint.c","JE_boolean JE_inGameSetup(void)","setup"),
+]:
+    p=root/path;s=p.read_text()
+    a=s.index(fn+"\n{");b=s.index("\n}\n",a)+3
+    part=s[a:b]
+    start="\n\t\tsetFrameCount(1);\n"
+    end="\n\t\tJE_showVGA();\n\t\tJE_mouseReplace();\n"
+    assert part.count(start)==1 and part.count(end)==1,(fn,part.count(start),part.count(end))
+    part=part.replace(start,start+"\t\tte_ru_render_begin();\n").replace(end,end+'\t\tte_ru_render_end("'+label+'");\n')
+    p.write_text(s[:a]+part+s[b:])
+for name in ["font.c","font.h","fonthand.c","fonthand.h","helptext.c","helptext.h","sprite.c","sprite.h"]:
     p=root/"src"/name
     p.write_text("/* Modified by CLASSIC, 2026-12-12. Native Cyrillic pixel glyphs and local UI label adaptation. */\n"+p.read_text())
