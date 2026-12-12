@@ -19,22 +19,22 @@
     "asset": "classic-r4-qualified.zip"
   },
   "enhanced": {
-    "id": 16616335852,
-    "run": 48972055485,
+    "id": 16635122449,
+    "run": 49017152004,
     "attempt": 1,
-    "pr": 17,
-    "archiveBytes": 7321745,
-    "sha256": "4a7ed62191600c86b0bd48e524ebc6474ea8a72f73a6763ee5ff127b222739b0",
-    "zipMember": "te01-e1.3-r1.tar.gz",
-    "tree": "959e1548e1caee5e9a0efb8b4cb4544dc8c34d58",
-    "head": "443ef492c8d7ed8f8d38adf38e55200bb2473315",
-    "base": "01ddac7867948f69657b32fed1ff8e02b591dfe6",
-    "preview": "1e39d1dfc03b47ffb6fbad1d1c6f0f60362d1796",
-    "merged": "63a616c4386fbb7662cfd5555eba4445d0dfe986",
-    "tag": "classic-tyrian-enhanced-e1.3-r1",
-    "asset": "te01-e1.3-r1-qualified.zip",
-    "sourceAsset": "te01-e1.3-r1-engine-source.tar.xz",
-    "release": "te01-e1.3-r1"
+    "pr": 19,
+    "archiveBytes": 7326657,
+    "sha256": "e06624ad61eedff72fc51be87eda1335e035e0deb9139ea6930229efd615df47",
+    "zipMember": "te01-e1.3-r1-u1.tar.gz",
+    "tree": "87983303cd72933cb60ccceb573e15e705357894",
+    "head": "9bc1b63c16172dcf238e7c7628a626cde237200d",
+    "base": "34c080da91979bf93cd0dd41977af3a18566c334",
+    "preview": "4fc90e8c145687dc584af4f83a9c29db7c34d6db",
+    "merged": "24be641b05960388a18613d7911dbffbcb646ae5",
+    "tag": "classic-tyrian-enhanced-e1.3-r1-u1",
+    "asset": "te01-e1.3-r1-u1-qualified.zip",
+    "sourceAsset": "te01-e1.3-r1-u1-engine-source.tar.xz",
+    "release": "te01-e1.3-r1-u1"
   },
   "classicTree": "abafa561de0c3859b942906a6f70aa94e0c48c10",
   "r3": {
@@ -46,16 +46,16 @@
     "merged": "e94a6063c1c83c9713bc5c4191fe711a98622bc5"
   },
   "previous": {
-    "archiveBytes": 7496137,
-    "sha256": "49b5e5bf4af8a07ddded6cd9b54beae8400908b44a86fc4c19b3c1163adc84cd",
-    "tag": "classic-tyrian-enhanced-e1.3",
-    "asset": "te01-e1.3-paired.tar.gz",
-    "tree": "749cd02639e1da8dd7cd685b86cb15b8dd1a0e22",
-    "release": "te01-e1.3",
-    "cacheVersion": "5885f67fd927a73f697d4357",
-    "sourceAsset": "te01-e1.3-engine-source.tar.xz",
-    "sourceBytes": 306476,
-    "sourceSha256": "8b418bbb6bc5c2e8f4f265dc2ddcf1049e0a03b69c873c03a010fd2a3e6c1660",
-    "merged": "d69c739763f795832da105014372733c6478d9c3"
+    "archiveBytes": 7497913,
+    "sha256": "a10644abcb837f974d69f55d6a4ce3a25b5d825260cab7c9d618b396cf7614b5",
+    "tag": "classic-tyrian-enhanced-e1.3-r1",
+    "asset": "te01-e1.3-r1-paired.tar.gz",
+    "tree": "959e1548e1caee5e9a0efb8b4cb4544dc8c34d58",
+    "release": "te01-e1.3-r1",
+    "cacheVersion": "031c0dd939119f5b4a797ee5",
+    "sourceAsset": "te01-e1.3-r1-engine-source.tar.xz",
+    "sourceBytes": 308428,
+    "sourceSha256": "1ae3040a0dd7671fd099985499ca254608ba3e1c3743a2b211d2a3e96900c965",
+    "merged": "63a616c4386fbb7662cfd5555eba4445d0dfe986"
   }
 }
