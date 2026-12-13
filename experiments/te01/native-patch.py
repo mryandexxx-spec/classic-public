@@ -131,6 +131,12 @@ te_ru_glyphs.update({"а":"0 0 14 1 15 17 15","б":"6 8 16 30 17 17 14","в":"0 
 te_ru_alphabet+="абвгдежзийклмнопрстуфхцчшщъыьэюяё"
 te_ru_codes=list(range(192,225))+list(range(169,192))+list(range(225,235))
 assert len(te_ru_codes)==len(set(te_ru_codes))==len(te_ru_alphabet)==66
+# These punctuation characters were unmapped in all original font tables.
+# Needed by the actual local corpus. Original-language mode is unchanged.
+te_ru_glyphs.update({"<":"1 2 4 8 4 2 1",">":"16 8 4 2 4 8 16","@":"14 17 23 21 23 16 14"})
+te_ru_alphabet+="<>@"
+te_ru_codes.extend(map(ord,"<>@"))
+assert len(te_ru_codes)==len(set(te_ru_codes))==len(te_ru_alphabet)==69
 te_ru_alias.update(dict(zip("аерсухо","aepcyxo")))
 def te_ru_c_literal(s):
     # Three-digit C octal escape avoids hex-escape continuation ambiguity.
@@ -144,7 +150,7 @@ te_ru_aliases=",".join("'"+te_ru_alias[c]+"'" if c in te_ru_alias else "0" for c
 
 replace("src/fonthand.h","extern const Sint8 fontMap[256];","extern Sint16 fontMap[256];",1)
 replace("src/fonthand.c","const Sint8 fontMap[256]","Sint16 fontMap[256]",1)
-replace("src/sprite.h","#define SPRITES_PER_TABLE_MAX  151","#define SPRITES_PER_TABLE_MAX  217",1)
+replace("src/sprite.h","#define SPRITES_PER_TABLE_MAX  151","#define SPRITES_PER_TABLE_MAX  220",1)
 replace("src/helptext.h","void JE_loadHelpText(void);","void JE_loadHelpText(void);\nbool te_ru_enabled(void);",1)
 replace("src/helptext.c","#include <string.h>","#include <string.h>\n#include <stdbool.h>\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif",1)
 replace("src/helptext.h",'#include <stdio.h>','#include <stdio.h>\n#include <stdbool.h>',1)
@@ -250,9 +256,9 @@ te_ru_sprites=r'''
  * These allocations follow the original free_sprites ownership protocol. */
 static void te_ru_install(unsigned int table)
 {
-    static const Uint8 bits[66][7] = {ROWS};
-    static const Uint8 codes[66] = {CODES};
-    static const unsigned char latin[66] = {ALIASES};
+    static const Uint8 bits[69][7] = {ROWS};
+    static const Uint8 codes[69] = {CODES};
+    static const unsigned char latin[69] = {ALIASES};
     if (table > TINY_FONT || !te_ru_enabled()) return;
     if (sprite_table[table].count > 151 || !sprite_exists(table, 0)) abort();
     const Sprite *ref = sprite(table, 0); /* native A metrics, no pixel copying */
@@ -276,7 +282,7 @@ static void te_ru_install(unsigned int table)
             if (reference[y*64+x]!=255) { sum+=reference[y*64+x]&15; ++count; }
         shade[y]=count?(Uint8)(sum/count):12;
     }
-    for (unsigned int i = 0; i < 66; ++i) {
+    for (unsigned int i = 0; i < 69; ++i) {
         if (latin[i] && fontMap[latin[i]] >= 0 && sprite_exists(table, fontMap[latin[i]])) {
             fontMap[codes[i]] = fontMap[latin[i]];
             continue;
@@ -285,7 +291,7 @@ static void te_ru_install(unsigned int table)
          * Aliases must not vary with table, so populate the reserved slot
          * for every letter below instead of changing shared mappings. */
     }
-    for (unsigned int i = 0; i < 66; ++i) {
+    for (unsigned int i = 0; i < 69; ++i) {
         Sprite *g = sprite(table, 151+i);
         const int alias = latin[i] ? fontMap[latin[i]] : -1;
         if (alias >= 0 && sprite_exists(table, alias)) {
@@ -308,13 +314,13 @@ static void te_ru_install(unsigned int table)
         }
         fontMap[codes[i]]=151+i;
     }
-    sprite_table[table].count=217;
+    sprite_table[table].count=220;
     /* Pixel-level regression: actual new sprites, actual native blitters.
      * Every ink pixel stays in the requested hue for all exercised values;
      * transparency remains untouched. Detect overflow even if text draws. */
     Uint8 mask[64*64];
     const int brightness[]={-10,-5,-3,0,1,2,3,4,5,8,12};
-    for (unsigned int i=0;i<66;++i) {
+    for (unsigned int i=0;i<69;++i) {
         SDL_memset(reference,255,sizeof reference);
         blit_sprite(probe,0,0,table,151+i);
         SDL_memcpy(mask,reference,sizeof mask);
@@ -336,14 +342,14 @@ static void te_ru_install(unsigned int table)
     }
     SDL_FreeSurface(probe);
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,66); if (Module['teRuRaster']) Module['teRuRaster']($0,66,$1); }, table,(int)COUNTOF(brightness));
+    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,66); if (Module['teRuRaster']) Module['teRuRaster']($0,69,$1); }, table,(int)COUNTOF(brightness));
 #endif
 }
 '''.replace("ROWS",",".join(te_ru_rows)).replace("ALIASES",te_ru_aliases).replace("CODES",",".join(map(str,te_ru_codes)))
 # Shared mappings must point to the same reserved slot in every font table.
 # Latin lookalikes are copied only in local memory, never packaged.
-start=te_ru_sprites.index("    for (unsigned int i = 0; i < 66; ++i) {")
-end=te_ru_sprites.index("    for (unsigned int i = 0; i < 66; ++i) {",start+1)
+start=te_ru_sprites.index("    for (unsigned int i = 0; i < 69; ++i) {")
+end=te_ru_sprites.index("    for (unsigned int i = 0; i < 69; ++i) {",start+1)
 te_ru_sprites=te_ru_sprites[:start]+te_ru_sprites[end:]
 replace("src/sprite.c","#include <stdlib.h>","#include <stdlib.h>\n#include \"fonthand.h\"\n#include \"helptext.h\"\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif",1)
 replace("src/sprite.c","void load_sprites(unsigned int table, FILE *f)\n{",te_ru_sprites+"\nvoid load_sprites(unsigned int table, FILE *f)\n{",1)
@@ -365,7 +371,7 @@ static bool te_ru_render_active;
 static unsigned int te_ru_render_count;
 void te_ru_render_glyph(int sprite_id)
 {
-    if (te_ru_render_active && sprite_id >= 151 && sprite_id < 217) ++te_ru_render_count;
+    if (te_ru_render_active && sprite_id >= 151 && sprite_id < 220) ++te_ru_render_count;
 }
 void te_ru_render_begin(void)
 {
@@ -466,6 +472,8 @@ assert part.count(begin)==1 and part.count(end)==1
 part=part.replace(begin,"\t\tquit = false;\n\t\tif (!constantPlay) te_ru_render_begin();\n\n\t\tJE_getShipInfo();")
 part=part.replace(end,'''
                 te_ru_render_end(curMenu == MENU_FULL_GAME ? "hangar" :
+                    curMenu == MENU_DATA_CUBES ? "cubes" :
+                    curMenu == MENU_DATA_CUBE_SUB ? "cube-reader" :
                     curMenu == MENU_UPGRADES ? "upgrades" :
                     curMenu == MENU_UPGRADE_SUB ? "equipment" :
                     curMenu == MENU_OPTIONS ? "shop-options" :
@@ -500,7 +508,7 @@ anchor="*pixels = hue | ((*data & 0x0f) + value);"
 assert part.count(anchor)==1
 part=part.replace(anchor,'''{
                 int luminance=(*data & 0x0f)+value;
-                if (table<=TINY_FONT && index>=151 && index<217)
+                if (table<=TINY_FONT && index>=151 && index<220)
                     luminance=MAX(0,MIN(15,luminance));
                 *pixels=hue | luminance;
             }''')
@@ -749,13 +757,14 @@ static void te_ship_description(SDL_Surface *screen)
 {
     const unsigned int id=player[0].items.ship;
     const unsigned int per_page=17;
-    unsigned int lines=0,paragraphs=0,drawn=0;
+    unsigned int lines=0,paragraphs=0,drawn=0,localized=0;
     fill_rectangle_xy(screen,102,17,316,185,0);
     if (id>0 && id<=HELPTEXT_SHIPINFO_COUNT) {
         for (unsigned int paragraph=0;paragraph<2;++paragraph) {
             const char *text=shipInfo[id-1][paragraph];
             if (!*text) continue;
             ++paragraphs;
+            for(const unsigned char *p=(const unsigned char *)text;*p;++p) if(*p>=169&&*p<=234){++localized;break;}
             if(lines) ++lines;
             while(*text) {
                 while(*text==' ')++text;
@@ -793,8 +802,8 @@ static void te_ship_description(SDL_Surface *screen)
         JE_outText(screen,270,190,stat,12,2);
     }
 #ifdef __EMSCRIPTEN__
-    EM_ASM({if(Module['teShipDescription'])Module['teShipDescription']($0,$1,$2,$3,$4);},
-        paragraphs,lines,te_ship_pages,drawn,id>0&&id<COUNTOF(ships));
+    EM_ASM({if(Module['teShipDescription'])Module['teShipDescription']($0,$1,$2,$3,$4,$5);},
+        paragraphs,lines,te_ship_pages,drawn,id>0&&id<COUNTOF(ships),localized);
 #endif
 }
 '''.replace("ARMOR",te_ru_c_literal("БРОНЯ:")).replace("PRICE",te_ru_c_literal("ЦЕНА:"))
@@ -841,6 +850,17 @@ replace("src/mainint.c",
             SDL_strlcpy(localized,credstr[lines],sizeof localized);
             if(te_l10n_apply(localized,sizeof localized,"credits") &&
                 localized[0]==credstr[lines][0] &&
-                JE_textWidth(localized+1,SMALL_FONT_SHAPES)<=214)
+                JE_textWidth(localized+1,TINY_FONT)<=214)
                 SDL_strlcpy(credstr[lines],localized,sizeof *credstr);
         }''',1)
+
+p=root/"src/mainint.c";s=p.read_text()
+a=s.index("void JE_playCredits(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+anchor="const int x = 110 - JE_textWidth(text, SMALL_FONT_SHAPES) / 2;"
+assert part.count(anchor)==1
+part=part.replace(anchor,'''const unsigned int credit_font=te_ru_enabled()&&JE_textWidth(text,SMALL_FONT_SHAPES)>214 ? TINY_FONT : SMALL_FONT_SHAPES;
+                    const int x = 110 - JE_textWidth(text, credit_font) / 2;''')
+assert part.count("text, color, -8, SMALL_FONT_SHAPES, false)")==1
+assert part.count("text, color, -2, SMALL_FONT_SHAPES, false)")==1
+part=part.replace("text, color, -8, SMALL_FONT_SHAPES, false)","text, color, -8, credit_font, false)").replace("text, color, -2, SMALL_FONT_SHAPES, false)","text, color, -2, credit_font, false)")
+p.write_text(s[:a]+part+s[b:])

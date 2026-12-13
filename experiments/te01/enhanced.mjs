@@ -40,7 +40,7 @@ export function listFlights(storage){
 }
 // The C renderer names the screen whose frame actually contained these blits.
 export function recordNativeDraw(draws,screen,count){
-  if(!['title','gameplay','episode','difficulty','setup','settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','shop','message','pause','quit-dialog','ship-info'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
+  if(!['title','gameplay','episode','difficulty','setup','settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','shop','message','pause','quit-dialog','ship-info','cubes','cube-reader'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
   draws[screen]=(draws[screen]||0)+count;
   return true;
 }
@@ -92,8 +92,8 @@ export function createCockpit({report,storage,isSettings,translateName=name=>nam
     nativeLanguage:()=>prefs.language==='ru',
     nativeLocale(value){te.nativeText.language=value?'ru':'original'},
     nativeFont(table,count){te.nativeText.fonts[table]=count},
-    nativeRaster(table,count,shades){if([0,1,2].includes(table)&&count===66&&shades===11)te.nativeText.raster[table]={count,shades}},
-    nativeShipDescription(paragraphs,lines,pages,drawn,stats){te.shipDescription={paragraphs,lines,pages,drawn,stats:!!stats}},
+    nativeRaster(table,count,shades){if([0,1,2].includes(table)&&count===69&&shades===11)te.nativeText.raster[table]={count,shades}},
+    nativeShipDescription(paragraphs,lines,pages,drawn,stats,localized){te.shipDescription={paragraphs,lines,pages,drawn,stats:!!stats,localized}},
     nativeDraw(screen,count){if(recordNativeDraw(te.nativeText.draws,screen,count)&&screen!=='message')te.nativeText.panel=screen},
     levelStart(){flight.start();lastEquipment=0;eq.weapons=[null,null];eq.ship=null},
     advance(kills,cash){flight.advance(kills,cash>>>0);flush()},

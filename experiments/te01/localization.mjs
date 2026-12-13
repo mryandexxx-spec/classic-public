@@ -29,13 +29,42 @@ export function encodeRussian(text){
   }
   return Uint8Array.from(out);
 }
-function formatTokens(s){return (s.match(/~|%%|%[-+ #0]*\d*(?:\.\d+)?[hlLzjt]*[diuoxXfFeEgGaAcspn]/g)||[]).join('\n')}
+// Resource strings are displayed as text, not printf format strings. Preserve
+// literal percentages independently and recognize explicit compact directives;
+// the natural prose "% of" / "% increase" is not a formatting instruction.
+function formatTokens(s){
+  const count=(s.match(/%/g)||[]).length;
+  return count+':'+(s.match(/~|%%|%[-+#0]*\d*(?:\.\d+)?[hlLzjt]*[diuoxXfFeEgGaAcspn]/g)||[]).join('\n');
+}
+function readPack(raw){
+  requireOk(typeof raw==='string'&&raw.length<=MAX_PACK&&new TextEncoder().encode(raw).length<=MAX_PACK,'Пакет перевода слишком большой');
+  return JSON.parse(raw);
+}
+export async function catalogueOrderSHA256(catalogue){
+  requireOk(catalogue?.archiveSha256===ARCHIVE_SHA&&Array.isArray(catalogue.entries),'Нет подтверждённого каталога оригинала');
+  const bytes=new TextEncoder().encode(catalogue.entries.map(e=>key(e.kind,e.source)).join('\n'));
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+}
+// Schema 2 carries only translated strings in exact archive-catalogue order.
+// It must be resolved against the locally verified original; no source prose,
+// executable code, external URL or original data is accepted from the pack.
+export async function parseLocalLanguagePack(raw,catalogue){
+  const p=readPack(raw);
+  requireOk(catalogue?.archiveSha256===ARCHIVE_SHA&&Array.isArray(catalogue.entries),'Нет подтверждённого каталога оригинала');
+  if(p?.schema===1)return parseLanguagePack(raw,catalogue);
+  requireOk(p?.schema===2&&p.locale==='ru'&&p.archiveSha256===ARCHIVE_SHA&&Array.isArray(p.translations)&&p.translations.length===catalogue.entries.length&&p.translations.length<=12000,'Пакет не соответствует каталогу Tyrian 2.1');
+  requireOk(typeof p.catalogueOrderSHA256==='string'&&/^[0-9a-f]{64}$/.test(p.catalogueOrderSHA256)&&p.catalogueOrderSHA256===await catalogueOrderSHA256(catalogue),'Неверный порядок текстов оригинала');
+  requireOk(p.translations.every(s=>typeof s==='string'&&s.trim().length>0),'Пропущена строка полного перевода');
+  return validateEntries(catalogue.entries.map((e,i)=>({kind:e.kind,source:e.source,translation:p.translations[i]})),catalogue);
+}
 export function parseLanguagePack(raw,catalogue=null){
-  requireOk(typeof raw==='string'&&raw.length<=MAX_PACK,'Пакет перевода слишком большой');
-  const p=JSON.parse(raw);
+  const p=readPack(raw);
   requireOk(p?.schema===1&&p.archiveSha256===ARCHIVE_SHA&&Array.isArray(p.entries)&&p.entries.length<=12000,'Пакет не для Tyrian 2.1');
+  return validateEntries(p.entries,catalogue);
+}
+function validateEntries(entries,catalogue){
   const map=new Map(),seen=new Set(),allowed=catalogue?new Map(catalogue.entries.map(e=>[key(e.kind,e.source),e])):null;
-  for(const e of p.entries){
+  for(const e of entries){
     requireOk(e&&kinds.has(e.kind)&&typeof e.source==='string'&&/^(?:[0-9a-f]{2}){1,255}$/.test(e.source)&&typeof e.translation==='string','Некорректная запись перевода');
     const original=ascii(bytes(e.source));
     requireOk(!(e.kind==='hdt'&&secretCodes.has(original))&&!(e.kind==='story'&&itemRecord(original))&&!(e.kind==='credits'&&original==='.'),'Служебная запись не переводится');
@@ -155,7 +184,7 @@ export function buildCatalogue(files){
 export function createLocalizer({report,storage,lock,unlock,canEdit}){
   const $=id=>document.getElementById(id);
   let map=new Map(),catalogue=null,raw=null,nameAliases=new Map();
-  const stats=report.localization={catalogue:null,packEntries:0,matched:0,hits:{},misses:{},rejects:0,complete:false};
+  const stats=report.localization={catalogue:null,packEntries:0,matched:0,hits:{},misses:{},rejects:0,corpusComplete:false,packSchema:null};
   const paint=()=>{
     nameAliases=new Map();
     for(const [k,v] of map)if(k.startsWith('item:')){
@@ -165,27 +194,36 @@ export function createLocalizer({report,storage,lock,unlock,canEdit}){
     }
     stats.packEntries=map.size;
     stats.matched=catalogue?catalogue.entries.filter(e=>map.has(key(e.kind,e.source))).length:0;
-    $('localeStatus').textContent=map.size
-      ? 'Локальный перевод: '+stats.matched+' / '+(catalogue?.entries.length??'?')+' записей. Остальное — оригинал.'
-      : 'Перевод сюжетных текстов не установлен. Оригинальные описания сохранены.';
+    stats.corpusComplete=!!catalogue&&stats.matched===catalogue.entries.length&&catalogue.unclassified===0;
+    $('localeStatus').textContent=stats.packError?'Перевод не загружен: '+stats.packError:
+      stats.corpusComplete?'Русский текстовый пакет установлен: '+stats.matched+' записей.':
+      map.size?'Локальный перевод: '+stats.matched+' / '+(catalogue?.entries.length??'?')+' записей. Остальное — оригинал.':
+      'Перевод сюжетных текстов не установлен. Оригинальные описания сохранены.';
     $('localeExport').disabled=!catalogue;
   };
-  try{raw=storage.getItem(PACK_KEY);if(raw)map=parseLanguagePack(raw)}catch{raw=null;map=new Map();stats.rejects++}
-  function setOriginal(data){
+  try{raw=storage.getItem(PACK_KEY)}catch{raw=null;stats.rejects++}
+  async function setOriginal(data){
+    catalogue=null;map=new Map();stats.catalogue=null;stats.packSchema=null;
+    delete stats.catalogueError;delete stats.packError;
     try{
       requireOk(data.digest===ARCHIVE_SHA,'Не тот оригинал');
-      catalogue=buildCatalogue(data.files);
-      stats.catalogue={counts:catalogue.counts,inventory:catalogue.inventory,entries:catalogue.entries.length,unclassified:catalogue.unclassified};
-      if(raw)map=parseLanguagePack(raw,catalogue);
-    }catch(e){catalogue=null;stats.catalogueError=String(e.message);map=new Map();stats.rejects++}
+      const next=buildCatalogue(data.files),order=await catalogueOrderSHA256(next);
+      catalogue=next;
+      stats.catalogue={counts:next.counts,inventory:next.inventory,entries:next.entries.length,unclassified:next.unclassified,orderSHA256:order};
+    }catch(e){stats.catalogueError=String(e.message);stats.rejects++}
+    if(raw&&catalogue){
+      try{map=await parseLocalLanguagePack(raw,catalogue);stats.packSchema=JSON.parse(raw).schema}
+      catch(e){stats.packError=String(e.message);stats.rejects++}
+    }
     paint();
   }
   $('localeInput').onchange=async e=>{
     const f=e.target.files[0];if(!f||!canEdit()||!lock()){e.target.value='';return}
     try{
       requireOk(catalogue&&f.size<=MAX_PACK,'Нет подтверждённого каталога или пакет слишком большой');
-      const nextRaw=await f.text(),next=parseLanguagePack(nextRaw,catalogue);
-      storage.setItem(PACK_KEY,nextRaw);raw=nextRaw;map=next;paint();
+      const nextRaw=await f.text(),next=await parseLocalLanguagePack(nextRaw,catalogue),schema=JSON.parse(nextRaw).schema;
+      // Commit only after full validation; failure retains the old valid pack.
+      storage.setItem(PACK_KEY,nextRaw);raw=nextRaw;map=next;stats.packSchema=schema;delete stats.packError;paint();
     }catch(err){stats.rejects++;$('localeStatus').textContent='Перевод отклонён: '+err.message}
     finally{e.target.value='';unlock()}
   };
@@ -197,7 +235,7 @@ export function createLocalizer({report,storage,lock,unlock,canEdit}){
   };
   $('localeReset').onclick=()=>{
     if(!canEdit())return;
-    try{storage.removeItem(PACK_KEY);raw=null;map=new Map();paint()}catch{stats.rejects++}
+    try{storage.removeItem(PACK_KEY);raw=null;map=new Map();stats.packSchema=null;delete stats.packError;paint()}catch{stats.rejects++}
   };
   paint();
   return {setOriginal,translate(kind,source,capacity){

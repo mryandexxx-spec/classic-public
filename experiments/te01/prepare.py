@@ -37,8 +37,8 @@ rep("patch-engine.py","Independent save namespace, managed storage and action-ke
 rep("play.mjs","import {setupOffline} from './offline.mjs';","import {setupOffline} from './offline.mjs';\nimport {createCockpit} from './enhanced.mjs';\nimport {createLocalizer} from './localization.mjs';")
 rep("play.mjs","build:'T01C-r4'","build:'TE01-l10n'")
 rep("play.mjs","tyrian21-classic-save.json","tyrian21-enhanced-save.json")
-rep("play.mjs","valid=data;prepared=true;","localizer.setOriginal(data);valid=data;prepared=true;")
-rep("play.html",'<button id="optionsBefore">Управление и экран</button>','<details><summary>Русский текстовый пакет</summary><small id="localeStatus" role="status"></small><label>Импорт локального перевода <input id="localeInput" type="file" accept=".json,application/json"></label><button id="localeExport" disabled>Экспорт текстов для перевода</button><button id="localeReset">Оригинальные тексты</button></details><button id="optionsBefore">Управление и экран</button>')
+rep("play.mjs","valid=data;prepared=true;","await localizer.setOriginal(data);valid=data;prepared=true;")
+rep("play.html",'<button id="optionsBefore">Управление и экран</button>','<details open><summary>Русский текстовый пакет</summary><small id="localeStatus" role="status"></small><label>Импорт локального перевода <input id="localeInput" type="file" accept=".json,application/json"></label><button id="localeExport" disabled>Экспорт текстов для перевода</button><button id="localeReset">Оригинальные тексты</button></details><button id="optionsBefore">Управление и экран</button>')
 rep("play.mjs","void setupOffline(report,s=>$('offline').textContent=s).catch(e=>{report.offline='not-ready';$('offline').textContent=e.message});",'''const canApplyUpdate=()=>!started&&!busy&&!saveBlocked&&['ready','needs-data'].includes(report.phase);
 void setupOffline(report,s=>$('offline').textContent=s,{
   button:$('updateAction'),onUpdate:s=>$('updateStatus').textContent=s,canApply:canApplyUpdate,

@@ -61,7 +61,7 @@ try{
    if(russian&&nativeRU){
      await wait('three original font tables extended',r=>r.enhanced.nativeText.language==='ru'&&[0,1,2].every(k=>r.enhanced.nativeText.fonts[k]===(fullLocale?66:33)));
      assert.equal(await ev('document.querySelector("#teMenu")===null'),true);
-     if(visualRepair)await wait('all Cyrillic glyph rasters at eleven native brightness values in three fonts',r=>[0,1,2].every(k=>r.enhanced.nativeText.raster[k]?.count===(fullLocale?66:33)&&r.enhanced.nativeText.raster[k]?.shades===11));
+     if(visualRepair)await wait('all Cyrillic glyph rasters at eleven native brightness values in three fonts',r=>[0,1,2].every(k=>r.enhanced.nativeText.raster[k]?.count===(fullLocale?69:33)&&r.enhanced.nativeText.raster[k]?.shades===11));
      await nativeMenu('title');
      if(nativeExtended)await checkSettings();
    }else if(russian){await until(()=>ev('!document.querySelector("#teMenu").hidden'));assert.equal(await ev('document.querySelector("#teMenuTitle").textContent'),'Главное меню')}
@@ -80,6 +80,43 @@ try{
  assert.equal(JSON.parse(classicBackup).edition,'classic');const classicRevision=classicLive.checkpoint.revision,classicDigest=classicLive.checkpoint.digest;
  await nav('tyrian-enhanced',enhancedBuild);await wait('Enhanced separately empty',r=>r.phase==='needs-data');await importGame();assert.equal((await get()).checkpoint.revision,0);
  if(fullLocale){const r=await get();assert.ok(r.localization?.catalogue?.entries>0,'exact original text catalogue missing '+JSON.stringify(r.localization));assert.equal(r.localization.packEntries,0);assert.deepEqual(r.localization.catalogue.counts,{hdt:346,cube:1953,story:269,item:143,level:55,credits:57});assert.equal(r.localization.catalogue.entries,2823);assert.equal(r.localization.catalogue.unclassified,0);assert.equal(r.localization.catalogue.inventory.secretCodes,9);assert.equal(r.localization.catalogue.inventory.scriptRows,567);assert.equal(r.localization.catalogue.inventory.credits,131);console.log('L10N actual original local text catalogue counts PASS',JSON.stringify(r.localization.catalogue));}
+ if(fullLocale){
+   // Generate the ordered test pack from the actual locally imported archive.
+   // No actual translated narrative is included in the repository or artifacts.
+   // Preserve unrelated original labels to keep existing native navigation tests.
+   const before=await get();
+   assert.equal(before.localization.catalogue.orderSHA256,'3fc11a32095c20cd67aab55955d77be791e42da5db390df625930fbfa7a8a9d8');
+   const submit=async invalid=>ev(`(async()=>{
+     const {restoreOriginal}=await import('./import.mjs');
+     const m=await import('./localization.mjs');
+     const d=await restoreOriginal(),c=m.buildCatalogue(d.files);
+     const order=await m.catalogueOrderSHA256(c);
+     const translations=c.entries.map(e=>{
+       const s=e.sourceText;
+       if(e.kind==='cube'||e.kind==='story'||e.refs.some(r=>r.startsWith('tyrian.hdt:shipInfo:'))){
+         const t='я'+'~я~'.repeat((s.match(/~/g)||[]).length/2)+'%'.repeat((s.match(/%/g)||[]).length);
+         if(t.length<=e.maxBytes)return t;
+       }
+       return s.replace(/[^ -~]/g,'*');
+     });
+     const pack={schema:2,locale:'ru',archiveSha256:d.digest,catalogueOrderSHA256:${invalid?'"0".repeat(64)':'order'},translations};
+     const input=document.querySelector('#localeInput'),dt=new DataTransfer();
+     dt.items.add(new File([JSON.stringify(pack)],'synthetic-order.json',{type:'application/json'}));
+     input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+     return true;
+   })()`);
+   await submit(false);
+   const installed=await wait('actual ordered file import',r=>r.localization.packSchema===2&&r.localization.corpusComplete&&r.localization.matched===2823);
+   await until(()=>ev('!document.querySelector("#start").disabled'));
+   assert.deepEqual(installed.checkpoint,before.checkpoint);
+   await submit(true);
+   const refused=await wait('wrong ordered file refused',r=>r.localization.rejects>installed.localization.rejects);
+   assert.equal(refused.localization.matched,2823);
+   assert.equal(refused.localization.corpusComplete,true);
+   assert.deepEqual(refused.checkpoint,before.checkpoint);
+   await until(()=>ev('!document.querySelector("#start").disabled'));
+   console.log('L10N ordered 2823-record local file import, wrong order rejection and old pack/checkpoint retention PASS');
+ }
  assert.equal(await reject(classicBackup),true);
  await play(true);
  if(nativeExtended)await wait('actual initial native message glyphs',r=>r.enhanced.nativeText.draws.message>0);
@@ -107,6 +144,7 @@ try{
  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
  await send('Page.reload');const cold=await wait('Enhanced cold offline',r=>r.build===enhancedBuild&&r.phase==='ready'&&r.archive?.restored&&r.offline==='ready'&&r.launch!==stopped.launch);
  assert.equal(cold.checkpoint.digest,stopped.checkpoint.digest);assert.equal(cold.enhanced.preferences.auto,true);
+ if(fullLocale){assert.equal(cold.localization.packSchema,2);assert.equal(cold.localization.matched,2823);assert.equal(cold.localization.corpusComplete,true)}
  if(nativeRU){assert.equal(cold.enhanced.preferences.language,'original');await tap('#start');await menu('title');const english=await wait('original language after cold restart',r=>r.menu==='title'&&r.enhanced.nativeText.language==='original');assert.deepEqual(english.enhanced.nativeText.fonts,{});if(visualRepair)assert.deepEqual(english.enhanced.nativeText.raster,{});assert.deepEqual(english.enhanced.nativeText.draws,{});console.log('TE01 native Cyrillic glyph rendering, original touch menus and offline English fallback PASS')}
  if(nativeExtended){
    await ev('(()=>{const e=document.querySelector("#teLanguage");e.value="ru";e.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
@@ -134,11 +172,19 @@ try{
      await openShop(210,58,'ship-info');
      if(fullLocale){
        const s=(await get()).enhanced.shipDescription;
-       assert.ok(s.paragraphs>0&&s.lines>0&&s.drawn>0&&s.stats,'original descriptions and stats missing');
+       assert.ok(s.paragraphs===2&&s.localized===2&&s.lines>0&&s.drawn>0&&s.stats,'translated descriptions and stats missing');
        for(let i=0;i<s.pages;i++)await tap('[data-key="40"]');
        console.log('L10N restored original ship description plus factual stats PASS',JSON.stringify(s));
      }else await tap('[data-key="40"]');
      await panel('hangar');
+   }
+   if(fullLocale){
+     const r=await get();assert.ok(r.localization.hits.cube>0,'native original cube loader did not apply local translations');
+     await openShop(210,42,'cubes');
+     await openShop(210,42,'cube-reader');
+     await tap('[data-key="41"]');await panel('cubes');
+     await tap('[data-key="41"]');await panel('hangar');
+     console.log('L10N actual translated native cube reader and ship prose PASS');
    }
    await openShop(210,74,'upgrades');
    await openShop(210,58,'equipment');

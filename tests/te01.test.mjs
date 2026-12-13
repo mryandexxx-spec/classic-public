@@ -41,7 +41,7 @@ test('ship information and quit dialog require actual positive raster evidence',
  const draws={};assert.equal(recordNativeDraw(draws,'ship-info',7),true);assert.equal(recordNativeDraw(draws,'quit-dialog',9),true);assert.equal(recordNativeDraw(draws,'quit-dialog',0),false);assert.deepEqual(draws,{'ship-info':7,'quit-dialog':9});
 });
 
-import {ARCHIVE_SHA,encodeRussian,parseLanguagePack,pascalRecord} from '../experiments/te01/localization.mjs';
+import {ARCHIVE_SHA,encodeRussian,parseLanguagePack,pascalRecord,parseLocalLanguagePack,catalogueOrderSHA256} from '../experiments/te01/localization.mjs';
 test('all 66 native Cyrillic letters use unique reserved bytes',()=>{
  const s='АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЁабвгдежзийклмнопрстуфхцчшщъыьэюяё',b=encodeRussian(s);
  assert.equal(b.length,66);assert.equal(new Set(b).size,66);assert.ok(b.every(x=>x>=169&&x<=234));assert.throws(()=>encodeRussian('😀'));
@@ -72,4 +72,29 @@ test('local translation cannot alter secret keyboard codes, script inventory, or
  assert.throws(()=>parseLanguagePack(make('credits','.','Точка')),/Служебная/);
  assert.throws(()=>parseLanguagePack(make('credits','PProgramming','DПрограммирование')),/цветовая/);
  assert.equal(parseLanguagePack(make('credits','PProgramming','PПрограммирование')).size,1);
+});
+
+test('literal percentage text is not printf; explicit directives and counts stay protected',()=>{
+ const make=(source,translation)=>JSON.stringify({schema:1,archiveSha256:ARCHIVE_SHA,entries:[{kind:'cube',source:Buffer.from(source,'latin1').toString('hex'),translation}]});
+ assert.equal(parseLanguagePack(make('80% of total','80% всего')).size,1);
+ assert.equal(parseLanguagePack(make('260% increase','рост на 260%')).size,1);
+ assert.throws(()=>parseLanguagePack(make('80% of total','всего')),/управляющие/);
+ assert.throws(()=>parseLanguagePack(make('Text %s','Текст %d')),/управляющие/);
+});
+test('ordered pack binds complete translations to exact catalogue order and capacity',async()=>{
+ const entries=[{kind:'cube',source:'48656c6c6f',maxBytes:12},{kind:'story',source:'5761726e696e67',maxBytes:60}];
+ const catalogue={archiveSha256:ARCHIVE_SHA,entries};
+ const order=await catalogueOrderSHA256(catalogue);
+ const pack={schema:2,locale:'ru',archiveSha256:ARCHIVE_SHA,catalogueOrderSHA256:order,translations:['Привет','Внимание']};
+ const parse=(p=pack,c=catalogue)=>parseLocalLanguagePack(JSON.stringify(p),c);
+ const valid=await parse();
+ assert.equal(valid.size,2);assert.equal(valid.get('cube:48656c6c6f').text,'Привет');
+ await assert.rejects(()=>parse({...pack,catalogueOrderSHA256:'0'.repeat(64)}),/порядок/);
+ await assert.rejects(()=>parse(pack,{...catalogue,entries:[...entries].reverse()}),/порядок/);
+ await assert.rejects(()=>parse({...pack,translations:['Привет']}),/каталогу/);
+ await assert.rejects(()=>parse({...pack,translations:['Привет','']}),/Пропущена/);
+ await assert.rejects(()=>parse({...pack,translations:['Слишком длинная строка','Внимание']}),/помещается/);
+ await assert.rejects(()=>parse(pack,null),/каталога/);
+ const legacy={schema:1,archiveSha256:ARCHIVE_SHA,entries:[{kind:'cube',source:entries[0].source,translation:'Привет'}]};
+ assert.equal((await parse(legacy)).size,1);
 });
