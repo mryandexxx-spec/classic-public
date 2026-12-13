@@ -40,11 +40,11 @@ export function listFlights(storage){
 }
 // The C renderer names the screen whose frame actually contained these blits.
 export function recordNativeDraw(draws,screen,count){
-  if(!['title','gameplay','episode','difficulty','setup','settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','shop','message','pause','quit-dialog','ship-info'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
+  if(!['title','gameplay','episode','difficulty','setup','settings','settings-graphics','settings-sound','hangar','upgrades','equipment','shop-options','navigation','keys','shop-saves','shop','message','pause','quit-dialog','ship-info','cubes','cube-reader'].includes(screen)||!Number.isSafeInteger(count)||count<=0)return false;
   draws[screen]=(draws[screen]||0)+count;
   return true;
 }
-export function createCockpit({report,storage,isSettings}){
+export function createCockpit({report,storage,isSettings,translateName=name=>name}){
   const $=id=>document.getElementById(id);
   let prefs=preferences(storage),nativeActive=false,lastPaint=0,lastSave=0,lastEquipment=0,menuName=null;
   const flight=flightRecord(report.launch),eq={ship:null,weapons:[null,null]};
@@ -70,8 +70,8 @@ export function createCockpit({report,storage,isSettings}){
     const parent=$('teEquipment');parent.replaceChildren();
     function card(title,rows){const e=document.createElement('section'),h=document.createElement('strong');h.textContent=title;e.append(h);
       const dl=document.createElement('dl');for(const [k,v] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=String(v??'Нет данных');dl.append(dt,dd)}e.append(dl);parent.append(e)}
-    if(eq.ship){const s=eq.ship;card(s.name||'Корабль '+s.id,[['Базовая броня',s.armor],['Цена корпуса',s.cost],['Ёмкость щита',s.shieldMax],['Генерация энергии / такт (ном.)',s.generator]])}
-    eq.weapons.forEach((w,i)=>{if(!w)return;card((i?'Заднее: ':'Переднее: ')+(w.name||w.id),[
+    if(eq.ship){const s=eq.ship;card(translateName(s.name)||'Корабль '+s.id,[['Базовая броня',s.armor],['Цена корпуса',s.cost],['Ёмкость щита',s.shieldMax],['Генерация энергии / такт (ном.)',s.generator]])}
+    eq.weapons.forEach((w,i)=>{if(!w)return;card((i?'Заднее: ':'Переднее: ')+(translateName(w.name)||w.id),[
       ['Уровень / режим',w.level+' / '+w.mode],['Базовая цена',w.cost],['Энергия / запуск',w.energy],['Снарядов / запуск',w.projectiles],['Интервал, такты',w.intervalTicks],
       ['Прямой урон / снаряд',w.damage?(w.damage.min===w.damage.max?w.damage.min:w.damage.min+'–'+w.damage.max):'Особый эффект / не рассчитано'],
       ['Самонаведение',w.guided?'Есть':'Нет']])});
@@ -92,7 +92,8 @@ export function createCockpit({report,storage,isSettings}){
     nativeLanguage:()=>prefs.language==='ru',
     nativeLocale(value){te.nativeText.language=value?'ru':'original'},
     nativeFont(table,count){te.nativeText.fonts[table]=count},
-    nativeRaster(table,count,shades){if([0,1,2].includes(table)&&count===33&&shades===11)te.nativeText.raster[table]={count,shades}},
+    nativeRaster(table,count,shades){if([0,1,2].includes(table)&&count===69&&shades===11)te.nativeText.raster[table]={count,shades}},
+    nativeShipDescription(paragraphs,lines,pages,drawn,stats,localized){te.shipDescription={paragraphs,lines,pages,drawn,stats:!!stats,localized}},
     nativeDraw(screen,count){if(recordNativeDraw(te.nativeText.draws,screen,count)&&screen!=='message')te.nativeText.panel=screen},
     levelStart(){flight.start();lastEquipment=0;eq.weapons=[null,null];eq.ship=null},
     advance(kills,cash){flight.advance(kills,cash>>>0);flush()},

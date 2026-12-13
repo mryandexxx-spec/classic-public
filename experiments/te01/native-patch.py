@@ -126,10 +126,21 @@ te_ru_alphabet="АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ
 assert "".join(te_ru_glyphs)==te_ru_alphabet
 te_ru_alias=dict(zip("АВЕКМНОРСТХ","ABEKMHOPCTX"))
 assert len(te_ru_alias)==11
+# Lowercase letters use only previously unmapped CP437 positions.
+te_ru_glyphs.update({"а":"0 0 14 1 15 17 15","б":"6 8 16 30 17 17 14","в":"0 0 30 17 30 17 30","г":"0 0 31 16 16 16 16","д":"0 0 14 10 10 31 17","е":"0 0 14 17 31 16 14","ж":"0 0 21 21 14 21 21","з":"0 0 30 1 14 1 30","и":"0 0 17 19 21 25 17","й":"10 4 17 19 21 25 17","к":"0 0 18 20 24 20 18","л":"0 0 7 9 9 9 17","м":"0 0 17 27 21 17 17","н":"0 0 17 17 31 17 17","о":"0 0 14 17 17 17 14","п":"0 0 31 17 17 17 17","р":"0 0 30 17 30 16 16","с":"0 0 15 16 16 16 15","т":"0 0 31 4 4 4 4","у":"0 0 17 17 15 1 14","ф":"4 4 14 21 14 4 4","х":"0 0 17 10 4 10 17","ц":"0 0 18 18 18 31 1","ч":"0 0 17 17 15 1 1","ш":"0 0 21 21 21 21 31","щ":"0 0 21 21 21 31 1","ъ":"0 0 24 8 14 9 14","ы":"0 0 17 17 29 21 29","ь":"0 0 16 16 30 17 30","э":"0 0 30 1 15 1 30","ю":"0 0 18 21 29 21 18","я":"0 0 15 17 15 5 9","ё":"10 0 14 17 31 16 14"})
+te_ru_alphabet+="абвгдежзийклмнопрстуфхцчшщъыьэюяё"
+te_ru_codes=list(range(192,225))+list(range(169,192))+list(range(225,235))
+assert len(te_ru_codes)==len(set(te_ru_codes))==len(te_ru_alphabet)==66
+# These punctuation characters were unmapped in all original font tables.
+# Needed by the actual local corpus. Original-language mode is unchanged.
+te_ru_glyphs.update({"<":"1 2 4 8 4 2 1",">":"16 8 4 2 4 8 16","@":"14 17 23 21 23 16 14"})
+te_ru_alphabet+="<>@"
+te_ru_codes.extend(map(ord,"<>@"))
+assert len(te_ru_codes)==len(set(te_ru_codes))==len(te_ru_alphabet)==69
+te_ru_alias.update(dict(zip("аерсухо","aepcyxo")))
 def te_ru_c_literal(s):
     # Three-digit C octal escape avoids hex-escape continuation ambiguity.
-    assert s==s.upper()
-    return '"'+"".join("\\%03o"%(192+te_ru_alphabet.index(c)) if c in te_ru_alphabet else c for c in s)+'"'
+    return '"'+ "".join("\\%03o"%te_ru_codes[te_ru_alphabet.index(c)] if c in te_ru_alphabet else c for c in s)+'"'
 te_ru_rows=[]
 for c in te_ru_alphabet:
     row=[int(v) for v in te_ru_glyphs[c].split()]
@@ -139,7 +150,7 @@ te_ru_aliases=",".join("'"+te_ru_alias[c]+"'" if c in te_ru_alias else "0" for c
 
 replace("src/fonthand.h","extern const Sint8 fontMap[256];","extern Sint16 fontMap[256];",1)
 replace("src/fonthand.c","const Sint8 fontMap[256]","Sint16 fontMap[256]",1)
-replace("src/sprite.h","#define SPRITES_PER_TABLE_MAX  151","#define SPRITES_PER_TABLE_MAX  184",1)
+replace("src/sprite.h","#define SPRITES_PER_TABLE_MAX  151","#define SPRITES_PER_TABLE_MAX  220",1)
 replace("src/helptext.h","void JE_loadHelpText(void);","void JE_loadHelpText(void);\nbool te_ru_enabled(void);",1)
 replace("src/helptext.c","#include <string.h>","#include <string.h>\n#include <stdbool.h>\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif",1)
 replace("src/helptext.h",'#include <stdio.h>','#include <stdio.h>\n#include <stdbool.h>',1)
@@ -245,8 +256,9 @@ te_ru_sprites=r'''
  * These allocations follow the original free_sprites ownership protocol. */
 static void te_ru_install(unsigned int table)
 {
-    static const Uint8 bits[33][7] = {ROWS};
-    static const unsigned char latin[33] = {ALIASES};
+    static const Uint8 bits[69][7] = {ROWS};
+    static const Uint8 codes[69] = {CODES};
+    static const unsigned char latin[69] = {ALIASES};
     if (table > TINY_FONT || !te_ru_enabled()) return;
     if (sprite_table[table].count > 151 || !sprite_exists(table, 0)) abort();
     const Sprite *ref = sprite(table, 0); /* native A metrics, no pixel copying */
@@ -270,16 +282,16 @@ static void te_ru_install(unsigned int table)
             if (reference[y*64+x]!=255) { sum+=reference[y*64+x]&15; ++count; }
         shade[y]=count?(Uint8)(sum/count):12;
     }
-    for (unsigned int i = 0; i < 33; ++i) {
+    for (unsigned int i = 0; i < 69; ++i) {
         if (latin[i] && fontMap[latin[i]] >= 0 && sprite_exists(table, fontMap[latin[i]])) {
-            fontMap[192+i] = fontMap[latin[i]];
+            fontMap[codes[i]] = fontMap[latin[i]];
             continue;
         }
         /* Map to identical reserved indices across all three font tables.
          * Aliases must not vary with table, so populate the reserved slot
          * for every letter below instead of changing shared mappings. */
     }
-    for (unsigned int i = 0; i < 33; ++i) {
+    for (unsigned int i = 0; i < 69; ++i) {
         Sprite *g = sprite(table, 151+i);
         const int alias = latin[i] ? fontMap[latin[i]] : -1;
         if (alias >= 0 && sprite_exists(table, alias)) {
@@ -300,15 +312,15 @@ static void te_ru_install(unsigned int table)
                 g->data[y*w+x]=on ? shade[y] : 253;
             }
         }
-        fontMap[192+i]=151+i;
+        fontMap[codes[i]]=151+i;
     }
-    sprite_table[table].count=184;
+    sprite_table[table].count=220;
     /* Pixel-level regression: actual new sprites, actual native blitters.
      * Every ink pixel stays in the requested hue for all exercised values;
      * transparency remains untouched. Detect overflow even if text draws. */
     Uint8 mask[64*64];
     const int brightness[]={-10,-5,-3,0,1,2,3,4,5,8,12};
-    for (unsigned int i=0;i<33;++i) {
+    for (unsigned int i=0;i<69;++i) {
         SDL_memset(reference,255,sizeof reference);
         blit_sprite(probe,0,0,table,151+i);
         SDL_memcpy(mask,reference,sizeof mask);
@@ -330,14 +342,14 @@ static void te_ru_install(unsigned int table)
     }
     SDL_FreeSurface(probe);
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,33); if (Module['teRuRaster']) Module['teRuRaster']($0,33,$1); }, table,(int)COUNTOF(brightness));
+    EM_ASM({ if (Module['teRuFont']) Module['teRuFont']($0,66); if (Module['teRuRaster']) Module['teRuRaster']($0,69,$1); }, table,(int)COUNTOF(brightness));
 #endif
 }
-'''.replace("ROWS",",".join(te_ru_rows)).replace("ALIASES",te_ru_aliases)
+'''.replace("ROWS",",".join(te_ru_rows)).replace("ALIASES",te_ru_aliases).replace("CODES",",".join(map(str,te_ru_codes)))
 # Shared mappings must point to the same reserved slot in every font table.
 # Latin lookalikes are copied only in local memory, never packaged.
-start=te_ru_sprites.index("    for (unsigned int i = 0; i < 33; ++i) {")
-end=te_ru_sprites.index("    for (unsigned int i = 0; i < 33; ++i) {",start+1)
+start=te_ru_sprites.index("    for (unsigned int i = 0; i < 69; ++i) {")
+end=te_ru_sprites.index("    for (unsigned int i = 0; i < 69; ++i) {",start+1)
 te_ru_sprites=te_ru_sprites[:start]+te_ru_sprites[end:]
 replace("src/sprite.c","#include <stdlib.h>","#include <stdlib.h>\n#include \"fonthand.h\"\n#include \"helptext.h\"\n#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif",1)
 replace("src/sprite.c","void load_sprites(unsigned int table, FILE *f)\n{",te_ru_sprites+"\nvoid load_sprites(unsigned int table, FILE *f)\n{",1)
@@ -359,7 +371,7 @@ static bool te_ru_render_active;
 static unsigned int te_ru_render_count;
 void te_ru_render_glyph(int sprite_id)
 {
-    if (te_ru_render_active && sprite_id >= 151 && sprite_id < 184) ++te_ru_render_count;
+    if (te_ru_render_active && sprite_id >= 151 && sprite_id < 220) ++te_ru_render_count;
 }
 void te_ru_render_begin(void)
 {
@@ -460,6 +472,8 @@ assert part.count(begin)==1 and part.count(end)==1
 part=part.replace(begin,"\t\tquit = false;\n\t\tif (!constantPlay) te_ru_render_begin();\n\n\t\tJE_getShipInfo();")
 part=part.replace(end,'''
                 te_ru_render_end(curMenu == MENU_FULL_GAME ? "hangar" :
+                    curMenu == MENU_DATA_CUBES ? "cubes" :
+                    curMenu == MENU_DATA_CUBE_SUB ? "cube-reader" :
                     curMenu == MENU_UPGRADES ? "upgrades" :
                     curMenu == MENU_UPGRADE_SUB ? "equipment" :
                     curMenu == MENU_OPTIONS ? "shop-options" :
@@ -494,7 +508,7 @@ anchor="*pixels = hue | ((*data & 0x0f) + value);"
 assert part.count(anchor)==1
 part=part.replace(anchor,'''{
                 int luminance=(*data & 0x0f)+value;
-                if (table<=TINY_FONT && index>=151 && index<184)
+                if (table<=TINY_FONT && index>=151 && index<220)
                     luminance=MAX(0,MIN(15,luminance));
                 *pixels=hue | luminance;
             }''')
@@ -561,4 +575,292 @@ part=part.replace(anchor,"\tte_ru_render_begin();\n"+anchor)
 anchor="\tJE_scaleInPicture(VGAScreen, game_screen);"
 assert part.count(anchor)==1
 part=part.replace(anchor,anchor+'\n\tte_ru_render_end("ship-info");')
+p.write_text(s[:a]+part+s[b:])
+
+
+# E-L10N: native text replacement from one separately supplied local pack.
+# No story, original resource or third-party translation bytes in the build.
+te_l10n_bridge=r'''
+bool te_l10n_apply(char *text, size_t capacity, const char *kind)
+{
+    if (!te_ru_enabled() || !text || !text[0] || capacity<2) return false;
+#ifdef __EMSCRIPTEN__
+    size_t n=strnlen(text,capacity);
+    if(n>=capacity) return false;
+    return EM_ASM_INT({
+        if (!Module['teTranslate']) return 0;
+        var translated=Module['teTranslate'](UTF8ToString($0),HEAPU8.slice($1,$1+$2),$3);
+        if (!(translated instanceof Uint8Array)||!translated.length||translated.length>=$3||translated.includes(0)) return 0;
+        HEAPU8.set(translated,$1); HEAPU8[$1+translated.length]=0; return 1;
+    },kind,text,n,capacity)!=0;
+#else
+    return false;
+#endif
+}
+const char *te_l10n_display(const char *text, const char *kind)
+{
+    static char buffer[4][256];
+    static unsigned int slot;
+    char *out=buffer[(slot++)%4];
+    if (!text || strlen(text)>=sizeof buffer[0] || !te_ru_enabled()) return text;
+    SDL_strlcpy(out,text,sizeof buffer[0]);
+    size_t cap=strcmp(kind,"item")==0 ? 31 : strcmp(kind,"level")==0 ? 10 : sizeof buffer[0];
+    if(strlen(out)<cap) te_l10n_apply(out,cap,kind);
+    return out;
+}
+static bool te_l10n_has_cyrillic(const char *text)
+{
+    for (;*text;++text) {
+        unsigned char c=(unsigned char)*text;
+        if(c>=169 && c<=234) return true;
+    }
+    return false;
+}
+static void te_l10n_read(char *text,size_t size,FILE *f)
+{
+    read_encrypted_pascal_string(text,size,f);
+    te_l10n_apply(text,size,"hdt");
+}
+'''
+replace("src/helptext.h","bool te_ru_enabled(void);","bool te_ru_enabled(void);\nbool te_l10n_apply(char *text,size_t capacity,const char *kind);\nconst char *te_l10n_display(const char *text,const char *kind);",1)
+replace("src/helptext.c","static void te_ru_labels(void)\n{",te_l10n_bridge+"\nstatic void te_ru_labels(void)\n{",1)
+p=root/"src/helptext.c";s=p.read_text()
+a=s.index("void JE_loadHelpText(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+assert part.count("read_encrypted_pascal_string(")==34,part.count("read_encrypted_pascal_string(")
+part=part.replace("read_encrypted_pascal_string(","te_l10n_read(")
+# specialName contains actual secret keyboard sequences, not display labels.
+anchor="te_l10n_read(specialName[i], sizeof(specialName[i]), f);"
+assert part.count(anchor)==1
+part=part.replace(anchor,"read_encrypted_pascal_string(specialName[i], sizeof(specialName[i]), f);")
+s=s[:a]+part+s[b:]
+a=s.index("static void te_ru_labels(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+import re
+part,count=re.subn(r"(?m)^    SDL_strlcpy\(([^,]+), (.+), sizeof ([^)]+)\);$",r"    if (!te_l10n_has_cyrillic(\1)) SDL_strlcpy(\1, \2, sizeof \3);",part)
+assert count>40,count
+p.write_text(s[:a]+part+s[b:])
+# Cubes: translate title/header/body only after framing records have been read.
+# Keep original dimensions and reject overflow rather than dropping a story.
+replace("src/game_menu.c","read_encrypted_pascal_string(cube[cube_slot].title, sizeof(cube[cube_slot].title), f);","read_encrypted_pascal_string(cube[cube_slot].title, sizeof(cube[cube_slot].title), f);\n\tte_l10n_apply(cube[cube_slot].title,sizeof(cube[cube_slot].title),\"cube\");",1)
+replace("src/game_menu.c","read_encrypted_pascal_string(cube[cube_slot].header, sizeof(cube[cube_slot].header), f);","read_encrypted_pascal_string(cube[cube_slot].header, sizeof(cube[cube_slot].header), f);\n\tte_l10n_apply(cube[cube_slot].header,sizeof(cube[cube_slot].header),\"cube\");",1)
+replace("src/game_menu.c","\t\tif (buf[0] == '*')\n\t\t\tbreak;\n\n\t\t// new paragraph","\t\tif (buf[0] == '*')\n\t\t\tbreak;\n\t\tif (buf[0]) te_l10n_apply(buf,sizeof buf,\"cube\");\n\n\t\t// new paragraph",1)
+# Long native cube text: bounded 240-line capacity, no skipped word due to
+# width. Keep the existing scrolling protocol and original marker semantics.
+replace("src/game_menu.c","char text[90][36];","char text[240][36];",1)
+p=root/"src/game_menu.c";s=p.read_text()
+a=s.index("bool load_cube(int cube_slot, int cube_index)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+# The original path remains available as a lossless fallback if translated
+# text does not fit the expanded cube buffer or contains an oversized title.
+part=part.replace("FILE *f = dir_fopen_die(data_dir(), cube_file, \"rb\");",'''const int original_index=cube_index;
+    const bool localize=te_ru_enabled()&&!te_cube_fallback;
+    cube[cube_slot].last_line=0;
+    memset(cube[cube_slot].text,0,sizeof cube[cube_slot].text);
+    FILE *f = dir_fopen_die(data_dir(), cube_file, "rb");''',1)
+part=part.replace('te_l10n_apply(cube[cube_slot].title,sizeof(cube[cube_slot].title),"cube");','if(localize) te_l10n_apply(cube[cube_slot].title,sizeof(cube[cube_slot].title),"cube");')
+part=part.replace('te_l10n_apply(cube[cube_slot].header,sizeof(cube[cube_slot].header),"cube");','if(localize) te_l10n_apply(cube[cube_slot].header,sizeof(cube[cube_slot].header),"cube");')
+part=part.replace('if (buf[0]) te_l10n_apply(buf,sizeof buf,"cube");','if (localize && buf[0]) te_l10n_apply(buf,sizeof buf,"cube");')
+anchor="\t\tuint word_start = 0;"
+assert part.count(anchor)==1
+part=part.replace(anchor,r'''        if (localize) {
+            /* Preserve words where they fit; split a long word by glyph width.
+             * The line count and native scrollbar share the same bounds. */
+            const char *word=buf;
+            while(*word) {
+                while(*word==' ') ++word;
+                if(!*word) break;
+                size_t len=strcspn(word," ");
+                while(len) {
+                    if(line>=COUNTOF(cube->text)) goto local_overflow;
+                    char chunk[36];
+                    size_t fit=0;
+                    while(fit<len && fit<cube_line_chars) {
+                        chunk[fit]=word[fit];chunk[fit+1]='\0';
+                        if(JE_textWidth(chunk,TINY_FONT)>cube_line_width)break;
+                        ++fit;
+                    }
+                    if(!fit) goto local_overflow;
+                    chunk[fit]='\0';
+                    unsigned int w=JE_textWidth(chunk,TINY_FONT);
+                    unsigned int space=line_chars?1:0;
+                    if(line_chars+space+fit>cube_line_chars || line_width+space*6+w>cube_line_width) {
+                        ++line;line_chars=line_width=0;continue;
+                    }
+                    if(space)strcat(cube[cube_slot].text[line]," ");
+                    strcat(cube[cube_slot].text[line],chunk);
+                    line_chars+=space+fit;line_width+=space*6+w;
+                    cube[cube_slot].last_line=line+1;
+                    word+=fit;len-=fit;
+                    if(len){++line;line_chars=line_width=0;}
+                }
+            }
+            continue;
+        }
+
+'''+anchor,1)
+part=part.replace("\treturn true;\n}",r'''    return true;
+local_overflow:
+    fclose(f);
+#ifdef __EMSCRIPTEN__
+    EM_ASM({if(Module['teL10nReject'])Module['teL10nReject']("cube-overflow");});
+#endif
+    te_cube_fallback=true;
+    bool ok=load_cube(cube_slot,original_index);
+    te_cube_fallback=false;
+    return ok;
+}''',1)
+p.write_text(s[:a]+"static bool te_cube_fallback;\n"+part+s[b:])
+# Mission/story lines: only display copies, not the command buffer. The
+# original glow routine has a 60-character limit; width also checked.
+p=root/"src/tyrian2.c";s=p.read_text()
+anchor="strcpy(levelWarningText[levelWarningLines], s);"
+assert s.count(anchor)==2
+s=s.replace(anchor,r'''if (s[0]!='#') {
+                    char translated[sizeof(*levelWarningText)];
+                    SDL_strlcpy(translated,s,sizeof translated);
+                    te_l10n_apply(translated,sizeof translated,"story");
+                    if (JE_textWidth(translated,TINY_FONT)>300) {
+                        SDL_strlcpy(translated,s,sizeof translated);
+#ifdef __EMSCRIPTEN__
+                        EM_ASM({if(Module['teL10nReject'])Module['teL10nReject']("story-width");});
+#endif
+                    }
+                    SDL_strlcpy(levelWarningText[levelWarningLines],translated,sizeof(*levelWarningText));
+                } else levelWarningText[levelWarningLines][0]='\0';''')
+s=s.replace("twoPlayerMode ? 76 : 118, levelName, 12, 4","twoPlayerMode ? 76 : 118, te_l10n_display(levelName,\"level\"), 12, 4")
+p.write_text(s)
+# Native item/level display labels, never write localized names to a save.
+p=root/"src/game_menu.c";s=p.read_text()
+for table in ["ships","weaponPort","shields","powerSys","options"]:
+    anchor=f"strcpy(tempStr, {table}[temp].name);"
+    assert s.count(anchor)==2,(table,s.count(anchor))
+    s=s.replace(anchor,f'SDL_strlcpy(tempStr, te_l10n_display({table}[temp].name,"item"), sizeof tempStr);')
+s=s.replace("strcpy(tempStr, saveFiles[x-2].levelName);",'SDL_strlcpy(tempStr,te_l10n_display(saveFiles[x-2].levelName,"level"),sizeof tempStr);')
+s=s.replace("weaponPort[player[0].items.weapon[FRONT_WEAPON].id].name, 22, 7","te_l10n_display(weaponPort[player[0].items.weapon[FRONT_WEAPON].id].name,\"item\"), 22, 7")
+s=s.replace("special[player[0].items.special].name, 22, 7","te_l10n_display(special[player[0].items.special].name,\"item\"), 22, 7")
+# Restore both original ship paragraphs, with pixel-width wrapping and a
+# separate stats area. The drawing is native, after ship compositing.
+a=s.index("void JE_drawShipSpecs(");b=s.index("\n}\n",a)+3;part=s[a:b]
+a0=part.index("\tif (te_ru_enabled()) {\n        char stats[64];")
+b0=part.index("\n\tJE_outText(screen, JE_fontCenter(miscText[4]",a0)
+part=part[:a0]+'''    if (!te_ru_enabled()) {
+        JE_helpBox(screen,100,20,shipInfo[player[0].items.ship-1][0],40,9,12,1,FULL_SHADE);
+        JE_helpBox(screen,100,100,shipInfo[player[0].items.ship-1][1],40,9,12,1,FULL_SHADE);
+    }
+'''+part[b0:]
+part=part.replace("ships[player[0].items.ship].name, 12, 3",'te_l10n_display(ships[player[0].items.ship].name,"item"), 12, 3',1)
+part=part[:-2]+'''
+    if (te_ru_enabled()) te_ship_description(screen);
+}
+'''
+ship_helpers=r'''
+static unsigned int te_ship_page,te_ship_pages=1;
+static void te_ship_description(SDL_Surface *screen)
+{
+    const unsigned int id=player[0].items.ship;
+    const unsigned int per_page=17;
+    unsigned int lines=0,paragraphs=0,drawn=0,localized=0;
+    fill_rectangle_xy(screen,102,17,316,185,0);
+    if (id>0 && id<=HELPTEXT_SHIPINFO_COUNT) {
+        for (unsigned int paragraph=0;paragraph<2;++paragraph) {
+            const char *text=shipInfo[id-1][paragraph];
+            if (!*text) continue;
+            ++paragraphs;
+            for(const unsigned char *p=(const unsigned char *)text;*p;++p) if(*p>=169&&*p<=234){++localized;break;}
+            if(lines) ++lines;
+            while(*text) {
+                while(*text==' ')++text;
+                if(!*text)break;
+                char row[256];
+                size_t n=0,last_space=0;
+                for(;text[n] && n<sizeof row-1;++n) {
+                    row[n]=text[n];row[n+1]='\0';
+                    if(JE_textWidth(row,TINY_FONT)>207) break;
+                    if(text[n]==' ')last_space=n+1;
+                }
+                size_t consumed=n;
+                if(text[n] && last_space) consumed=last_space;
+                if(!consumed) consumed=1;
+                memcpy(row,text,consumed);row[consumed]='\0';
+                if(lines/per_page==te_ship_page) {
+                    JE_outText(screen,106,22+(lines%per_page)*9,row,12,2);
+                    ++drawn;
+                }
+                ++lines;text+=consumed;
+            }
+        }
+    }
+    te_ship_pages=MAX(1,(lines+per_page-1)/per_page);
+    fill_rectangle_xy(screen,4,147,100,184,0);
+    char stat[64];
+    if (id>0 && id<COUNTOF(ships)) {
+        snprintf(stat,sizeof stat,"%s %u",ARMOR,(unsigned int)ships[id].dmg);
+        JE_outText(screen,7,150,stat,12,2);
+        snprintf(stat,sizeof stat,"%s %u",PRICE,(unsigned int)ships[id].cost);
+        JE_outText(screen,7,166,stat,12,2);
+    }
+    if(te_ship_pages>1) {
+        snprintf(stat,sizeof stat,"%u/%u",te_ship_page+1,te_ship_pages);
+        JE_outText(screen,270,190,stat,12,2);
+    }
+#ifdef __EMSCRIPTEN__
+    EM_ASM({if(Module['teShipDescription'])Module['teShipDescription']($0,$1,$2,$3,$4,$5);},
+        paragraphs,lines,te_ship_pages,drawn,id>0&&id<COUNTOF(ships),localized);
+#endif
+}
+'''.replace("ARMOR",te_ru_c_literal("БРОНЯ:")).replace("PRICE",te_ru_c_literal("ЦЕНА:"))
+s=s[:a]+part+s[b:]
+a=s.index("void JE_doShipSpecs(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+part=part.replace("\tte_ru_render_begin();","\tte_ship_page=0;\n\tte_ship_pages=1;\n\tte_ru_render_begin();",1)
+anchor="\twaitUntilGetInput();"
+assert part.count(anchor)==1
+part=part.replace(anchor,'''    for (;;) {
+        waitUntilHasInput(INPUT_NO_MOTION);
+        KeyboardInput key;
+        if (keyboardGetInput(&key)) {
+            if (key.scancode==SDL_SCANCODE_ESCAPE) break;
+        } else mouseGetInput(INPUT_NO_MOTION,NULL);
+        if (!te_ru_enabled() || te_ship_page+1>=te_ship_pages) break;
+        ++te_ship_page;
+        te_ru_render_begin();
+        JE_drawShipSpecs(game_screen,VGAScreen2);
+        JE_loadPic(VGAScreen2,1,false);
+        SDL_BlitSurface(game_screen,NULL,VGAScreen,NULL);
+        JE_showVGA();
+        te_ru_render_end("ship-info");
+    }''')
+p.write_text(s[:a]+ship_helpers+"\n"+part+s[b:])
+# Remaining direct item and level labels used in status messages, not the
+# original item tables. Leave name serialization and demo content untouched.
+p=root/"src/mainint.c";s=p.read_text()
+for line in s.splitlines():
+    if "sprintf(" not in line and "snprintf(" not in line and "JE_textShade(" not in line: continue
+    updated=re.sub(r'((?:special|options|weaponPort)\[[^\]]+\]\.name)',r'te_l10n_display(\1,"item")',line)
+    updated=updated.replace(", levelName);",', te_l10n_display(levelName,"level"));')
+    updated=updated.replace(", levelName, 11, 4",', te_l10n_display(levelName,"level"), 11, 4')
+    updated=updated.replace(", saveFile->levelName);",', te_l10n_display(saveFile->levelName,"level"));')
+    if updated!=line: s=s.replace(line,updated)
+p.write_text(s)
+
+# Credits: the first byte selects the original color. "." is a blank marker.
+# Keep the original marker even if the JS pack parser were bypassed.
+replace("src/mainint.c",
+    'read_encrypted_pascal_string(credstr[lines], sizeof(credstr[lines]), f);',
+    r'''read_encrypted_pascal_string(credstr[lines], sizeof(credstr[lines]), f);
+        if(credstr[lines][0] && strcmp(credstr[lines],".")!=0) {
+            char localized[sizeof *credstr];
+            SDL_strlcpy(localized,credstr[lines],sizeof localized);
+            if(te_l10n_apply(localized,sizeof localized,"credits") &&
+                localized[0]==credstr[lines][0] &&
+                JE_textWidth(localized+1,TINY_FONT)<=214)
+                SDL_strlcpy(credstr[lines],localized,sizeof *credstr);
+        }''',1)
+
+p=root/"src/mainint.c";s=p.read_text()
+a=s.index("void JE_playCredits(void)\n{");b=s.index("\n}\n",a)+3;part=s[a:b]
+anchor="const int x = 110 - JE_textWidth(text, SMALL_FONT_SHAPES) / 2;"
+assert part.count(anchor)==1
+part=part.replace(anchor,'''const unsigned int credit_font=te_ru_enabled()&&JE_textWidth(text,SMALL_FONT_SHAPES)>214 ? TINY_FONT : SMALL_FONT_SHAPES;
+                    const int x = 110 - JE_textWidth(text, credit_font) / 2;''')
+assert part.count("text, color, -8, SMALL_FONT_SHAPES, false)")==1
+assert part.count("text, color, -2, SMALL_FONT_SHAPES, false)")==1
+part=part.replace("text, color, -8, SMALL_FONT_SHAPES, false)","text, color, -8, credit_font, false)").replace("text, color, -2, SMALL_FONT_SHAPES, false)","text, color, -2, credit_font, false)")
 p.write_text(s[:a]+part+s[b:])
